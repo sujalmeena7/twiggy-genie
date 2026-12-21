@@ -1,0 +1,29 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  UI[React web app] -->|NDJSON| G[Genie planner]
+  G -->|SDK client with user bearer| M[Streamable HTTP /mcp]
+  X[External MCP client] --> M
+  UI -->|Browse and cart controls| A[Commerce HTTP API]
+  M --> C[Validated commerce operations]
+  A --> C
+  C --> D[(SQLite)]
+  C --> R[Private read-only catalogue]
+  D --> S[Order simulator and SSE]
+  S --> UI
+```
+
+## Data and trust boundaries
+
+- The import script verifies the original v1 ZIP. Restaurant and dish IDs are immutable. Dish.restaurant_id joins each dish to one restaurant. The server drops restaurant descriptions before exposing records. No text from menus can request a tool call.
+- Users are keyed by random ID with an optional unique email, scrypt digest salted by user ID and a JSON aggregate. The aggregate contains profile, dish-to-quantity map, order snapshots, chat memory and one pending approval. Guest accounts have no password. Sessions store a hash of an opaque bearer, user ID and seven-day expiry. The server resolves ownership from the token only.
+- Express and the stateless MCP transport share one synchronous operation boundary. Zod parses input and validates output before SQLite saves a changed aggregate. A synchronous read, validation and write cannot interleave inside the single Node event loop. Chat turns may span multiple requests. A per-user lock serializes chats, and each tool reloads current state.
+- Search intersects profile and request filters. Nonveg permits all categories, eggetarian excludes meat, veg excludes egg and meat, and Jain also requires the Jain flag. Unknown saved allergens fail closed. Never rely on the parser for permanent restrictions. Save them in Preferences.
+- Travel minutes equal the ceiling of Haversine kilometres times 60 divided by 25. ETA adds prep time. Multiple restaurants are allowed with parallel dispatch and the longest ETA shown. Totals sum menu prices times quantities in whole rupees. There are no hidden taxes or fees. The dataset open flag is authoritative.
+- Profile or cart changes invalidate previews. A preview ID lasts five minutes. Placement validates the stored ID, expiry, current diet, budget and open status. A high total consumes the first token and rotates it. Final placement writes an immutable item snapshot, clears the cart and consumes approval in the same user update.
+- Order state is derived from elapsed time in 30-second steps through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. Cancellation before PREPARING sets a terminal flag. SSE checks for changes every two seconds and reconnects periodically.
+
+## Trade-offs
+
+The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls, stronger abuse prevention and hardened web session storage. Browser tokens currently persist in local storage. The local planner is fast and inspectable but less flexible than a language model. Keep profile enforcement and approval state outside any future model.

@@ -1,0 +1,38 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "description": "Conversational food ordering over authenticated MCP",
+  "main": "server.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "esbuild src/app.jsx --bundle --minify --external:/food.png --loader:.woff2=file --outdir=public/build",
+    "start": "node server.js",
+    "dev": "npm run build && npm start",
+    "eval": "node eval.js",
+    "seed": "node seed.js",
+    "browser": "node tests/browser.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "fflate": "^0.8.4",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^24.14.0"
+  }
+}

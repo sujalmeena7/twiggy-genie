@@ -1,0 +1,28 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+export async function start() {
+  const s = spawn(process.execPath, ["server.js"], {
+    env: { ...process.env, PORT: "0", DB_PATH: ":memory:", FAST: "1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const [line] = await once(s.stdout, "data");
+  const url = line.toString().trim().split(" ").at(-1);
+  const request = async (path, body, token) => {
+    const r = await fetch(url + "/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + token,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw Error(await r.text());
+    if (path === "chat")
+      return (await r.text())
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+    return r.json();
+  };
+  return { url, request, stop: () => s.kill() };
+}

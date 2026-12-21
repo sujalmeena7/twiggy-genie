@@ -1,0 +1,13 @@
+# Five days of delivery
+
+Make one meaningful, tested commit on each date. Push after verifying the staged files and running the relevant checks.
+
+| Date in December 2026 | Work | Acceptance check |
+| --- | --- | --- |
+| 21 Mon | Ship the first working web app, catalogue importer, authenticated MCP, checkout and baseline eval | Seed from private ZIP, run build, integration tests, browser test and all 40 intents |
+| 22 Tue | Improve the language planner with structured intent extraction, negation handling and multi-turn corrections. Keep explicit consent in code | Add unseen English and Hinglish cases, including a budget change and an impossible substitution. Compare against baseline |
+| 23 Wed | Harden session safety, concurrent cart edits and allergen checks. Verify interoperability in MCP Inspector | Record a sanitized real client trace, test two users in parallel and verify stale approvals fail |
+| 24 Thu | Refine mobile accessibility, tracking and voice recovery. Deploy one persistent instance with private catalogue input | Test a new incognito session, keyboard checkout, live updates, restart persistence and remote bearer access |
+| 25 Fri | Expand adversarial evals and finalize submission docs with public URL and measured results | Reproduce from a fresh clone, compare metrics, scan Git history and run the full demonstration |
+
+Reserve 26–27 December for a final remote smoke test, walkthrough practice and submission. Be ready to explain how confirmation rotation prevents replay, why unavailable meals count as misses and how storage would change for multiple replicas.
