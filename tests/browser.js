@@ -18,6 +18,9 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-output/phone.png", fullPage: true });
   await page.locator(".tiles button").first().click();
+  await page.locator(".pick").first().waitFor();
+  await page.locator(".reasons").waitFor();
+  await page.screenshot({ path: "test-output/picks.png" });
   await page.locator("article button").first().click();
   await page.locator(".bag sup").waitFor();
   await page.locator(".bag").click();

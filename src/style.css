@@ -747,3 +747,74 @@ dialog .error {
     transition: none !important;
   }
 }
+.reply .pick {
+  gap: 14px;
+  align-items: center;
+}
+.pick > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.rank {
+  border-radius: 50%;
+  background: var(--pale);
+  color: var(--green);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-weight: 650;
+  font-size: 13px;
+  align-self: flex-start;
+}
+.rating,
+.rating span,
+.reasons,
+.reasons span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--green);
+}
+.rating svg,
+.reasons svg {
+  width: 14px;
+  height: 14px;
+}
+.rating svg {
+  fill: currentColor;
+}
+.rating span {
+  border-left: 1px solid var(--line);
+  padding-left: 8px;
+  margin-left: 3px;
+}
+.reasons {
+  flex-wrap: wrap;
+  gap: 6px 15px;
+  margin: 9px 0;
+}
+.reply summary {
+  padding: 5px 0;
+}
+.reply details strong {
+  text-transform: capitalize;
+  color: var(--ink);
+}
+@media (max-width: 520px) {
+  .reply .pick {
+    gap: 8px;
+  }
+  .reply .pick .soft {
+    padding: 9px 12px;
+  }
+  .rank {
+    height: 22px;
+    width: 22px;
+  }
+  .reply .pick small {
+    font-size: 12px;
+  }
+}

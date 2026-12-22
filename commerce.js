@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { matches } from "./language.js";
 import raw from "./data/twiggy_genie_v1/restaurants.json" with { type: "json" };
 import dishes from "./data/twiggy_genie_v1/dishes.json" with { type: "json" };
 
@@ -127,6 +128,7 @@ const order = {
   city: str,
 };
 const filters = {
+  dish_only: bool.optional(),
   query: str.max(100).optional(),
   cuisine: str.max(50).optional(),
   diet: diet.optional(),
@@ -267,7 +269,7 @@ export function run(u, name, a) {
               d.spice_level > a.max_spice ||
               (name === "get_menu" && d.rating < a.min_rating)
             ) &&
-            [r.name, r.cuisine, d.name].some((x) =>
+            (a.dish_only ? [d.name] : [r.name, r.cuisine, d.name]).some((x) =>
               x.toLowerCase().includes(a.query?.toLowerCase() || ""),
             ),
         )
@@ -304,6 +306,7 @@ export function run(u, name, a) {
     else delete next[a.dish_id];
     const result = snapshot({ ...u, cart: next });
     if (n) {
+      enforceChatLimits(result, u.memory?.rules);
       check(
         result.items.every((d) => allowed(d, a)),
         "Diet or allergen conflict",
@@ -330,6 +333,7 @@ export function run(u, name, a) {
   }
   const c = snapshot(u);
   if (name === "view_cart") return c;
+  enforceChatLimits(c, u.memory?.rules);
   check(c.items.length, "Cart is empty");
   const challenge = () => ({
     confirmation_id: randomUUID(),
@@ -365,6 +369,7 @@ export function run(u, name, a) {
     created_at: Date.now(),
   };
   u.orders.unshift(o);
+  u.memory = {};
   u.cart = {};
   u.pending = null;
   return {
@@ -372,4 +377,12 @@ export function run(u, name, a) {
     requires_second_confirmation: false,
     total: c.total,
   };
+}
+function enforceChatLimits(cart, rules) {
+  if (!rules) return;
+  check(!(cart.total > rules.budget), "This exceeds your requested budget");
+  check(
+    cart.items.every((d) => allowed(d, rules) && matches(d, rules)),
+    "This conflicts with your active chat preferences. Review them or start a new chat.",
+  );
 }

@@ -1,8 +1,16 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function start() {
+export async function start({ live = false } = {}) {
   const s = spawn(process.execPath, ["server.js"], {
-    env: { ...process.env, PORT: "0", DB_PATH: ":memory:", FAST: "1" },
+    env: {
+      ...process.env,
+      AWS_BEARER_TOKEN_BEDROCK: live
+        ? process.env.AWS_BEARER_TOKEN_BEDROCK
+        : "",
+      PORT: "0",
+      DB_PATH: ":memory:",
+      FAST: "1",
+    },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const [line] = await once(s.stdout, "data");

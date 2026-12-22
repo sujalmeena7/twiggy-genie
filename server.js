@@ -15,11 +15,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { tools, profile, run, check, snapshot, status } from "./commerce.js";
 import { respond } from "./agent.js";
+import { createPlanner } from "./bedrock.js";
 const app = express(),
   db = new DatabaseSync(process.env.DB_PATH || "twiggy.sqlite");
 db.exec(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),expires INTEGER)",
 );
+const plan = createPlanner(db);
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const get = (id) =>
   JSON.parse(db.prepare("SELECT state FROM users WHERE id=?").get(id).state);
@@ -240,14 +242,27 @@ app.post("/api/chat", async (req, res) => {
       }),
     );
     const call = async (name, args = {}) => {
+      if (
+        (name === "add_to_cart" || name === "preview_order") &&
+        u.memory.rules
+      ) {
+        const current = get(id);
+        current.memory.rules = u.memory.rules;
+        save(id, current);
+      }
       emit({ tool: name, args: { ...args, confirmation_id: undefined } });
       const r = await client.callTool({ name, arguments: args });
       if (r.isError) throw Error(r.content[0].text);
       return r.structuredContent;
     };
     const u = get(id);
-    const reply = await respond(text, u, call);
+    const reply = await respond(text, u, call, async (input, previous) => {
+      const { plan: parsed, ...meta } = await plan(input, previous);
+      emit({ planner: meta });
+      return parsed || {};
+    });
     const fresh = get(id);
+    if (!u.memory.confirm) fresh.pending = null;
     fresh.memory = u.memory;
     save(id, fresh);
     for (const chunk of reply.text.match(/.{1,18}(\s|$)|\S+\s?/gs) || []) {
@@ -271,6 +286,8 @@ app.use(express.static("public"));
 app.use((err, req, res, next) =>
   res.status(400).json({ error: err.issues?.[0]?.message || err.message }),
 );
-const listener = app.listen(Number(process.env.PORT ?? 3000), () =>
-  console.log("Twiggy http://localhost:" + listener.address().port),
+const listener = app.listen(
+  Number(process.env.PORT ?? 3000),
+  process.env.TWIGGY_HOST,
+  () => console.log("Twiggy http://localhost:" + listener.address().port),
 );

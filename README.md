@@ -6,7 +6,7 @@ Food ordering over MCP for six Indian cities. Ask for a meal in chat, browse mat
 
 ## Run locally
 
-Use Node 24.14 or newer in the 24.x line. Place the original challenge ZIP ending in `twiggy_genie_v1.zip` in the repository root or set `TWIGGY_ARCHIVE` to its absolute path. The dataset is deliberately excluded from Git. Obtain it from the challenge dashboard. No API key or external database is needed.
+Use Node 24.14 or newer in the 24.x line. Place the original challenge ZIP ending in `twiggy_genie_v1.zip` in the repository root or set `TWIGGY_ARCHIVE` to its absolute path. The dataset is deliberately excluded from Git. Obtain it from the challenge dashboard. Offline mode needs no API key or external database.
 
 ```sh
 npm ci
@@ -17,6 +17,16 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). The seed command checks the original archive checksum and extracts only the three JSON files to private storage. Run it once per checkout. Run `npm run build` after UI changes. `npm start` serves an existing build. Configuration is read from the process environment. See [.env.example](.env.example).
 
 **Test login** — Opening in incognito creates an isolated guest. To test saved orders use Account → Create account, choose your own email and a password of at least eight characters, sign out and sign in again. There are no shared passwords. Guest carts stay separate.
+
+### Optional Amazon Bedrock planner
+
+Copy `.env.example` to `.env` only if you have no local configuration. Set `AWS_BEARER_TOKEN_BEDROCK` privately and choose the matching `AWS_REGION`. Restart with `npm start`. The default is [GPT-OSS 20B on Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-oss-20b.html) through the Mantle Chat Completions endpoint in us-east-1. Keep keys out of chat, screenshots, shell arguments and commits.
+
+When enabled, a search may send the current message and previous search term to AWS. Do not include personal details in prompts. Profile addresses, user tokens, order records and restaurant descriptions are never attached as context. The model can only request a validated `meal_intent` function. Local code chooses MCP tools. The live trace identifies the planner. Missing keys, invalid responses, network errors and exhausted quota fall back to local matching.
+
+The application reserves at most 30 planner attempts per SQLite database per UTC day by default, shared by all users. Set `BEDROCK_DAILY_CALLS=0` to disable or choose 1–100. Each attempt has a 384-token generation ceiling and a nine-second timeout. This limits calls, not dollar spend. Use AWS billing controls separately.
+
+Try “Mujhe kuch teekha dikhao 300 ke andar, bina peanuts”, then “pehla wala”. Change the budget with “budget ab 800”, edit with “isko do kar do” and decline with “nahi”. Starting a new chat clears temporary preferences. Save permanent restrictions in your profile.
 
 ### Walkthrough
 
@@ -60,9 +70,22 @@ npm run build
 npm run browser
 ```
 
-Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. Eight tests cover SDK discovery and calls, auth, isolation, invalid inputs, checkout, replay, two approvals, diet, allergens, budgets, closed restaurants, status transitions and follow-up edits. The mobile Chrome test goes from recommendation through cancellation.
+Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. Nineteen tests cover SDK discovery and calls, auth, isolation, invalid inputs, checkout, replay, two approvals, diet, allergens, budgets, closed restaurants, status transitions and follow-up edits. The mobile Chrome test goes from recommendation through cancellation.
 
-### Local evaluation, 21 December 2026
+### Day 2 verification, 22 December 2026
+
+The regular test suite, browser test and 40-case evaluation disable AWS, even with a configured key. Eleven new tests exercise structured extraction, adversarial output, quota persistence, fallback, Hinglish, budget and ingredient corrections, unclear edits, unknown allergies and substitutions.
+
+| Run | Completed | Detected violations | Mean tool calls | Mean elapsed |
+| --- | --- | --- | --- | --- |
+| Day 1 offline | 36/40 | 0 | 6.60 | 39.7 ms |
+| Day 2 offline | 36/40 | 0 | 6.60 | 17.8 ms |
+
+Local timings vary between runs. The same four catalogue gaps remain. The added tests are separate from the supplied benchmark.
+
+Run `npm run test:bedrock` only for a paid live smoke test. It uses a fresh in-memory test database with its own quota, so each invocation can make two additional model calls. The verified run used 564 and 476 total tokens for the Hinglish and English prompts, then selected an option through MCP and stopped at preview. The test fails on local fallback. AWS billing was not measured.
+
+### Original local evaluation, 21 December 2026
 
 | Sample intents | Task successes | Detected constraint violations | Mean tool calls | Mean local elapsed | Model charges |
 | --- | --- | --- | --- | --- | --- |
@@ -75,7 +98,7 @@ The four misses are intents 15 and 29 (chicken biryani in Delhi and Pune) and 20
 ## Feature status and limits
 
 - Implemented locally — guest and registered users, filters, strict profile checks, tools, chat edits, visible traces, streaming replies, checkout, SSE and single-dish reorder.
-- Genie currently uses a deterministic intent parser and catalogue matching. It supports common English phrases and some Hinglish words. Complex requests, negations and multiple simultaneous edits may need separate turns. The assistant streams prepared text in chunks. No hosted LLM is configured.
+- Genie combines optional Bedrock tool calling with deterministic rules, catalogue matching and local checkout. English and Romanized Hinglish support is partial. Complex or conflicting instructions may require separate turns. The assistant streams prepared text in chunks.
 - Browser speech input and read-aloud depend on browser support and permissions. Microphone use may involve a browser vendor service. Voice was not tested with a physical microphone.
 - Addresses are display text. ETA uses supplied coordinates or city centres. Menu labels cannot establish cross-contact safety. Group ordering, weather suggestions and real payment are outside this build.
 
@@ -86,3 +109,5 @@ Use a single persistent Node service. Build with `npm ci && npm run build`, inje
 ## AI usage log
 
 21 December 2026 — OpenAI Codex assisted with interpreting the challenge, architecture, commerce rules, MCP integration, deterministic agent, React implementation, styling, tests, debugging and documentation. Image generation produced the four food illustrations. The mascot is an SVG. The catalogue and sample intents come from the challenge provider. Local test and evaluation commands produced the figures above.
+
+22 December 2026 — Codex helped implement and test the optional Bedrock planner, local fallback, conversation edits, recommendation UI, safety checks and expanded tests. Live verification used two synthetic prompts per full run. Earlier debugging requests are excluded from the final smoke-test token count.

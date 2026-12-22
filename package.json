@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "build": "esbuild src/app.jsx --bundle --minify --external:/food.png --loader:.woff2=file --outdir=public/build",
-    "start": "node server.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "test:bedrock": "node --env-file-if-exists=.env tests/live.js",
     "dev": "npm run build && npm start",
     "eval": "node eval.js",
     "seed": "node seed.js",

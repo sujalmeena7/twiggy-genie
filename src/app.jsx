@@ -222,6 +222,7 @@ function App() {
     try {
       await stream(await request("chat", { text }), (e) => {
         if (e.tool) line.trace.push(e);
+        if (e.planner) line.planner = e.planner;
         if (e.delta) line.text += e.delta;
         if (e.error) line.text = e.error;
         if (e.done) Object.assign(line, e);
@@ -265,10 +266,11 @@ function App() {
       await tool("cancel_order", { order_id: id });
       await load();
     });
-  const dish = (d) => {
+  const dish = (d, rank = null, servings = 1) => {
     const n = cart.items.find((x) => x.id === d.id)?.quantity || 0;
     return (
-      <article key={d.id}>
+      <article key={d.id} className={rank !== null ? "pick" : ""}>
+        {rank !== null && <span className="rank">{rank + 1}</span>}
         <div>
           <b>{d.name}</b>
           <small>
@@ -278,6 +280,15 @@ function App() {
             {d.veg_type} · {d.eta_minutes} min · Spice {d.spice_level}/5
             {d.allergens.length ? " · " + d.allergens.join(", ") : ""}
           </small>
+          {rank !== null && (
+            <div className="rating">
+              <Star />
+              {d.rating.toFixed(1)}{" "}
+              {d.jain_friendly && d.veg_type === "veg" && (
+                <span>Jain-friendly</span>
+              )}
+            </div>
+          )}
         </div>
         {n ? (
           <div className="counter">
@@ -290,8 +301,8 @@ function App() {
             </button>
           </div>
         ) : (
-          <button className="soft" onClick={() => change(d, 1)}>
-            Add <Plus />
+          <button className="soft" onClick={() => change(d, servings)}>
+            Add {servings > 1 ? servings : ""} <Plus />
           </button>
         )}
       </article>
@@ -302,7 +313,7 @@ function App() {
       <h2>My cart</h2>
       {cart.items.length ? (
         <>
-          {cart.items.map(dish)}
+          {cart.items.map((d) => dish(d))}
           <h3>
             Total <span>₹{cart.total}</span>
           </h3>
@@ -496,16 +507,50 @@ function App() {
                       <div>
                         {!!m.trace.length && (
                           <details>
-                            <summary>{m.trace.length} tool calls</summary>
+                            <summary>
+                              {m.trace.length} tool calls
+                              {m.planner &&
+                                " · " +
+                                  (m.planner.source === "bedrock"
+                                    ? "Amazon Bedrock"
+                                    : "Local planner")}
+                            </summary>
+                            {m.planner?.reason && (
+                              <small>
+                                {m.planner.reason === "offline"
+                                  ? "Offline mode"
+                                  : "Using local matching · " +
+                                    m.planner.reason}
+                              </small>
+                            )}
                             {m.trace.map((e, j) => (
                               <small key={j}>
-                                {e.tool} {JSON.stringify(e.args)}
+                                <strong>{e.tool.replaceAll("_", " ")}</strong>{" "}
+                                {Object.entries(e.args)
+                                  .filter(
+                                    ([, v]) => !Array.isArray(v) || v.length,
+                                  )
+                                  .map(
+                                    ([k, v]) =>
+                                      k.replaceAll("_", " ") + " " + v,
+                                  )
+                                  .join(" · ")}
                               </small>
                             ))}
                           </details>
                         )}
                         <div aria-live="polite">{m.text || "Checking…"}</div>
-                        {m.options?.map(dish)}
+                        {!!m.reasons?.length && (
+                          <div className="reasons">
+                            {m.reasons.map((reason, j) => (
+                              <span key={j}>
+                                <Check />
+                                {reason}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {m.options?.map((d, j) => dish(d, j, m.servings))}
                         {m.order && (
                           <Order
                             o={
@@ -573,7 +618,7 @@ function App() {
                   All restaurants
                 </button>
                 <h2>{menu.name}</h2>
-                {menu.dishes.map(dish)}
+                {menu.dishes.map((d) => dish(d))}
               </>
             ) : (
               <>

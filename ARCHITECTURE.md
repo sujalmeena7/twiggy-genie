@@ -3,6 +3,8 @@
 ```mermaid
 flowchart LR
   UI[React web app] -->|NDJSON| G[Genie planner]
+  G -->|Message and previous search term| B[Optional Bedrock tool call]
+  B -->|Zod-validated meal preferences| G
   G -->|SDK client with user bearer| M[Streamable HTTP /mcp]
   X[External MCP client] --> M
   UI -->|Browse and cart controls| A[Commerce HTTP API]
@@ -24,6 +26,12 @@ flowchart LR
 - Profile or cart changes invalidate previews. A preview ID lasts five minutes. Placement validates the stored ID, expiry, current diet, budget and open status. A high total consumes the first token and rotates it. Final placement writes an immutable item snapshot, clears the cart and consumes approval in the same user update.
 - Order state is derived from elapsed time in 30-second steps through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. Cancellation before PREPARING sets a terminal flag. SSE checks for changes every two seconds and reconnects periodically.
 
+## Planner boundary
+
+The app handles approvals, order operations and common edits locally. For a new search the Bedrock adapter sends one short request with one function schema. Zod rejects extra fields, unexpected function names, multiple calls and invalid values. A model-generated query must match the catalogue. Explicit local terms take priority. Diet and allergen constraints are combined conservatively, and the profile budget always applies. The commerce layer rechecks active chat limits during mutations, previews and placement, including manual cart controls.
+
+The planner_usage table reserves an attempt with one conditional SQLite upsert before any network call. There are no automatic retries. HTTP failures and timeouts trigger a cooldown. Regular tests disable the provider. The configured region is validated and redirects are refused. The model has no direct MCP access or checkout action.
+
 ## Trade-offs
 
-The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls, stronger abuse prevention and hardened web session storage. Browser tokens currently persist in local storage. The local planner is fast and inspectable but less flexible than a language model. Keep profile enforcement and approval state outside any future model.
+The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls, stronger abuse prevention and hardened web session storage. Browser tokens currently persist in local storage. The local planner is fast and inspectable but less flexible than a language model. Bedrock helps interpret language while profile enforcement and approval state remain local.
