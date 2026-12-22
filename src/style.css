@@ -66,13 +66,10 @@ button {
   transition:
     background 0.2s,
     color 0.2s,
-    transform 0.2s;
+    box-shadow 0.2s;
 }
 button:hover {
   color: var(--green);
-}
-button:active {
-  transform: scale(0.97);
 }
 button:disabled {
   opacity: 0.65;
@@ -123,14 +120,82 @@ nav button,
   color: var(--dim);
   font-size: 14px;
 }
-nav .selected,
+nav button {
+  position: relative;
+  isolation: isolate;
+}
+nav button.selected {
+  color: var(--green);
+  font-weight: 650;
+}
+.tab-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--pale);
+}
+.bag-icon {
+  display: flex;
+}
+.rolling,
+.reply-copy {
+  display: grid;
+}
+.rolling {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.rolling > span,
+.reply-copy > div {
+  grid-area: 1/1;
+  min-width: 0;
+}
+.reply-copy {
+  grid-template-columns: minmax(0, 1fr);
+}
+.thinking {
+  padding: 5px 0;
+}
+.thinking-label,
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.thinking-label {
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 600;
+}
+.dots {
+  gap: 4px;
+}
+.dots i {
+  background: currentColor;
+  border-radius: 50%;
+  width: 4px;
+  height: 4px;
+}
+.food-quote {
+  font:
+    italic 430 17px/1.55 Fraunces,
+    Georgia,
+    serif;
+  color: var(--dim);
+  margin-top: 5px;
+}
+.food-quote span {
+  display: block;
+}
 .soft,
 .mic.on {
   background: var(--pale);
   color: var(--green);
   font-weight: 650;
 }
-nav button:hover,
+nav button:not(.selected):hover,
 .soft:hover,
 .prefs:hover,
 .avatar:hover {
@@ -297,7 +362,6 @@ textarea {
   overflow: hidden;
 }
 .tiles button:hover {
-  transform: translateY(-4px);
   box-shadow: var(--shadow);
   color: inherit;
 }
@@ -367,7 +431,7 @@ h2 {
   margin: 10px 0 21px;
   overflow-wrap: anywhere;
 }
-h3 span,
+h3 > span,
 .restaurant svg:last-child {
   margin-left: auto;
 }
@@ -429,7 +493,7 @@ summary {
   padding: 10px 0 18px;
 }
 .anchor {
-  scroll-margin-bottom: 200px;
+  scroll-margin-bottom: 176px;
 }
 .restaurant,
 article,
@@ -629,6 +693,9 @@ dialog .error {
   }
   .thread {
     min-height: calc(100dvh - 174px);
+  }
+  .anchor {
+    scroll-margin-bottom: 160px;
   }
   .tiles {
     gap: 9px;

@@ -1,6 +1,7 @@
 import { restaurants, allowed } from "./commerce.js";
 import {
   constraints,
+  budgetOnly,
   normalize,
   quantityOf,
   matches,
@@ -32,7 +33,7 @@ export async function respond(input, u, call, planner = async () => ({})) {
       "refuse",
     );
   if (
-    /\b(kuch|mujhe|chahiye|bina|andar|dikhao|kar do|wala|nahi|batao|haan)\b/.test(
+    /\b(ab|kuch|mujhe|chahiye|bina|andar|dikhao|kar do|wala|nahi|batao|haan)\b/.test(
       t,
     )
   )
@@ -131,12 +132,66 @@ export async function respond(input, u, call, planner = async () => ({})) {
     u.memory = {};
     return answer("Your cart is clear.", "empty");
   }
+  const budgetEdit = budgetOnly(t);
+  const more = /^(show more options|aur options dikhao)$/.test(t);
   const editing =
+    budgetEdit ||
+    more ||
     /^(remove|delete|make (it|that)|change quantity|double it|just one|two kar do|first|second|third|my usual|reorder|same again|isko|ise)\b/.test(
       t,
     );
   const plan = editing ? {} : await planner(input, m.query);
-  const rules = (m.rules = constraints(t, m.rules, plan));
+  const rules = constraints(t, m.rules, plan);
+  if (
+    rules.budget !== undefined &&
+    (!Number.isSafeInteger(rules.budget) || rules.budget > 1000000)
+  )
+    return ask("What budget should I use, up to ₹10,00,000?");
+  m.rules = rules;
+  const max = Math.min(rules.budget ?? Infinity, p.budget ?? Infinity);
+  let budgetMessage = "";
+  if (budgetEdit) {
+    budgetMessage =
+      rules.budget > max
+        ? m.hindi
+          ? "Profile mein limit ₹" +
+            max +
+            " hai. Isse badhane ke liye Preferences mein budget badlo."
+          : "Your saved limit is ₹" +
+            max +
+            ". Change it in Preferences to spend more."
+        : m.hindi
+          ? "Is order ka budget ab ₹" + max + " hai."
+          : "Your budget for this order is now ₹" + max + ".";
+    if (last) {
+      const left = max - cart.total;
+      const summary = m.hindi
+        ? "Cart ka total ₹" + cart.total + " hai. "
+        : "Your cart totals ₹" + cart.total + ". ";
+      const balance =
+        left < 0
+          ? m.hindi
+            ? "Budget se ₹" +
+              -left +
+              " zyada hai. Quantity kam karo ya koi item hatao."
+            : "You’re ₹" +
+              -left +
+              " over budget. Reduce a quantity or remove an item."
+          : m.hindi
+            ? "₹" + left + " bache hain."
+            : "You have ₹" + left + " left.";
+      return answer(budgetMessage + "\n" + summary + balance, "budget", {
+        remaining: left,
+      });
+    }
+    if (!m.options?.length)
+      return answer(
+        budgetMessage +
+          (m.hindi ? " Kya khana chahoge?" : " What would you like to eat?"),
+        "budget",
+        { remaining: max },
+      );
+  }
   const { positive, excluded } = exclusions(t, rules.excluded);
   rules.excluded = excluded;
   if (
@@ -277,9 +332,12 @@ export async function respond(input, u, call, planner = async () => ({})) {
       )?.[0] ||
     cuisine;
   const refining =
+    budgetEdit ||
+    more ||
     /cheaper|faster|instead|actually|budget|under|below|within|ke andar|se kam|wahi|aur sasta|mild|less spicy|nahi/.test(
       t,
-    ) || plan.action === "refine";
+    ) ||
+    plan.action === "refine";
   const previous =
     refining && !swap && !excluded.some((w) => m.query?.includes(w))
       ? m.query
@@ -296,26 +354,7 @@ export async function respond(input, u, call, planner = async () => ({})) {
     (known && !excluded.some((w) => modelQuery.includes(w))
       ? modelQuery
       : undefined);
-  if (
-    !explicit &&
-    !replace &&
-    last &&
-    /^(?:actually[, ]+|now )?(?:my )?(?:budget|under |below |within |₹|max )/.test(
-      t,
-    ) &&
-    !/\b(show|order|add|find|suggest)\b/.test(t)
-  ) {
-    if (cart.total > rules.budget)
-      return answer(
-        "Your cart is ₹" +
-          cart.total +
-          ", above the new ₹" +
-          rules.budget +
-          " limit. Would you like a cheaper replacement?",
-        "budget",
-      );
-    return preview();
-  }
+
   if (replace && !query && !/less spicy|milder|something else|kuch aur/.test(t))
     return ask("What should I replace it with?");
   if (!restaurant && /\bfrom [a-z ]+ \d+/.test(t))
@@ -336,6 +375,8 @@ export async function respond(input, u, call, planner = async () => ({})) {
     );
   if (
     !query &&
+    !more &&
+    !budgetEdit &&
     !swap &&
     !excluded.length &&
     !plan.spice &&
@@ -345,7 +386,6 @@ export async function respond(input, u, call, planner = async () => ({})) {
     )
   )
     return ask("What sounds good, a specific dish or a cuisine?");
-  const max = Math.min(rules.budget ?? Infinity, p.budget ?? Infinity);
   if (
     quantity > 1 &&
     query &&
@@ -389,7 +429,8 @@ export async function respond(input, u, call, planner = async () => ({})) {
         (max - cart.total + (swap ? target.price * quantity : 0)) / quantity,
       ),
     );
-  if (previous && !explicit) Object.assign(filters, m.spice);
+  if ((previous || budgetEdit || more) && !explicit)
+    Object.assign(filters, m.spice);
   if (
     /less spicy|milder|mild|not spicy|no spice|spicy|spice/.test(t) ||
     plan.spice
@@ -424,7 +465,11 @@ export async function respond(input, u, call, planner = async () => ({})) {
       restaurant_id: r.id,
     });
     for (const d of dishes)
-      if (matches(d, rules) && (!swap || d.id !== target.id))
+      if (
+        matches(d, rules) &&
+        (!more || !cart.items.some((item) => item.id === d.id)) &&
+        (!swap || d.id !== target.id)
+      )
         options.push({ ...d, restaurant_name: r.name });
   }
   if (!options.length) {
@@ -444,7 +489,8 @@ export async function respond(input, u, call, planner = async () => ({})) {
       }
     }
     return answer(
-      "No matching " +
+      (budgetMessage ? budgetMessage + "\n" : "") +
+        "No matching " +
         (query || "dish") +
         " in " +
         p.city +
@@ -486,9 +532,11 @@ export async function respond(input, u, call, planner = async () => ({})) {
 
   if (
     !swap &&
-    (/^(show|find|suggest|recommend|browse|what|surprise|explore|give me options)|\b(dikhao|batao|options|suggest karo)\b/.test(
-      t,
-    ) ||
+    (budgetEdit ||
+      more ||
+      /^(show|find|suggest|recommend|browse|what|surprise|explore|give me options)|\b(dikhao|batao|options|suggest karo)\b/.test(
+        t,
+      ) ||
       (!/^(order|add|get me)/.test(t) &&
         (plan.action === "suggest" ||
           plan.action === "clarify" ||
@@ -496,9 +544,10 @@ export async function respond(input, u, call, planner = async () => ({})) {
           (!explicit && modelQuery))))
   )
     return answer(
-      m.hindi
-        ? "Ye options mile. Kaunsa chahiye?"
-        : "Here are my picks in " + p.city + ". Which one would you like?",
+      (budgetMessage ? budgetMessage + "\n" : "") +
+        (m.hindi
+          ? "Ye options mile. Kaunsa chahiye?"
+          : "Here are my picks in " + p.city + ". Which one would you like?"),
       "options",
       { options: m.options, reasons, servings: quantity },
     );

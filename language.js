@@ -51,12 +51,37 @@ export function quantityOf(t) {
     )?.[1];
   return Number(names[found] || found) || undefined;
 }
+const budgetPattern =
+  /(?:under|below|within|budget(?: (?:of|is|to|ab|hai|now))?|up to|maximum|max|less than|₹|rs\.?)\s*₹?\s*(\d+)(?!\d|\s*min)/;
+const amountPattern = /(\d+)\s*(?:rupees|rupaye|rs|ke andar|se kam)/;
+export function budgetOnly(t) {
+  const rest = t.replace(budgetPattern, "").replace(amountPattern, "");
+  return (
+    rest !== t &&
+    /^(?:(?:actually|now|set|change|increase|raise|lower|reduce|my|the|please|to|mera|ab|hai|kar do|karo|rupees|rupaye|rs|[ ,])*)$/.test(
+      rest,
+    )
+  );
+}
+const aliases = {
+  milk: "dairy",
+  lactose: "dairy",
+  peanuts: "peanut",
+  eggs: "egg",
+  soya: "soy",
+  tree_nuts: "tree_nut",
+  treenut: "tree_nut",
+  treenuts: "tree_nut",
+  wheat: "gluten",
+  prawn: "shellfish",
+};
+export function allergenKey(name) {
+  const key = name.trim().toLowerCase().replace(/[ -]/g, "_");
+  return Object.hasOwn(aliases, key) ? aliases[key] : key;
+}
 export function constraints(t, prior = {}, plan = {}) {
   const result = { ...prior };
-  const budget =
-    t.match(
-      /(?:under|below|within|budget(?: (?:of|is|to|ab|hai))?|up to|maximum|max|less than|₹|rs\.?)\s*₹?\s*(\d+)(?!\d|\s*min)/,
-    ) || t.match(/(\d+)\s*(?:rupees|rupaye|rs|ke andar|se kam)/);
+  const budget = t.match(budgetPattern) || t.match(amountPattern);
   if (budget)
     result.budget = Math.max(
       0,
@@ -95,7 +120,7 @@ export function constraints(t, prior = {}, plan = {}) {
     )
       exclude.add(m[0]);
   }
-  result.allergens = [...exclude];
+  result.allergens = [...new Set([...exclude].map(allergenKey))];
   return result;
 }
 export function matches(d, rules = {}) {

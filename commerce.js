@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { matches } from "./language.js";
+import { matches, allergenKey } from "./language.js";
 import raw from "./data/twiggy_genie_v1/restaurants.json" with { type: "json" };
 import dishes from "./data/twiggy_genie_v1/dishes.json" with { type: "json" };
 
@@ -45,16 +45,6 @@ function travel(r, p) {
       Math.sin(((lng - r.lng) * rad) / 2) ** 2;
   return Math.ceil((2 * 6371 * Math.asin(Math.sqrt(a)) * 60) / 25);
 }
-const aliases = {
-  milk: "dairy",
-  lactose: "dairy",
-  peanuts: "peanut",
-  eggs: "egg",
-  soya: "soy",
-  tree_nuts: "tree_nut",
-  wheat: "gluten",
-  prawn: "shellfish",
-};
 export function allowed(d, p) {
   if (p.diet === "jain" && !d.jain_friendly) return false;
   if (
@@ -65,10 +55,9 @@ export function allowed(d, p) {
   )
     return false;
   return !(p.allergens || []).some((s) => {
-    let k = s.toLowerCase().replace(/[ -]/g, "_");
+    const k = allergenKey(s);
     if (["nuts", "nut"].includes(k))
       return d.allergens.some((a) => a.includes("nut"));
-    k = aliases[k] || k;
     return (
       ![
         "peanut",

@@ -28,6 +28,13 @@ import {
   Utensils,
   RefreshCw,
 } from "lucide-react";
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import { Button, ReplyText, RollingNumber, glide, rise } from "./motion.jsx";
 import "./style.css";
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Pune", "Chennai", "Hyderabad"];
 const diets = {
@@ -108,14 +115,15 @@ function Order({ o, send }) {
         </div>
       )}
       {stages.slice(0, 2).includes(o.status) && (
-        <button className="soft" onClick={() => send(o.order_id)}>
+        <Button className="soft" onClick={() => send(o.order_id)}>
           Cancel order
-        </button>
+        </Button>
       )}
     </section>
   );
 }
 function App() {
+  const reduced = useReducedMotion();
   const [me, setMe] = state(),
     [page, setPage] = state("Ask Genie"),
     [panel, open] = state(""),
@@ -123,7 +131,7 @@ function App() {
     [busy, wait] = state(false),
     [value, type] = state(""),
     [error, warn] = state(""),
-    [rs, list] = state([]),
+    [rs, list] = state(null),
     [menu, show] = state(),
     [query, search] = state(""),
     [active, listen] = state(false),
@@ -178,8 +186,14 @@ function App() {
     else dialog.current?.close();
   }, [panel]);
   effect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [messages, page]);
+    const frame = requestAnimationFrame(() =>
+      end.current?.scrollIntoView({
+        block: "end",
+        behavior: reduced ? "instant" : "smooth",
+      }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [messages.length, busy, page, reduced]);
   const tool = (name, args = {}) => api("tools/" + name, args);
   effect(() => {
     if (page !== "Explore") return;
@@ -189,7 +203,7 @@ function App() {
         tool("search_restaurants", { query })
           .then((r) => current && list(r.restaurants))
           .catch((e) => warn(e.message)),
-      180,
+      query ? 180 : 0,
     );
     return () => {
       current = false;
@@ -197,6 +211,7 @@ function App() {
     };
   }, [page, query, me?.profile]);
   const nav = (x) => {
+    if (page !== x || menu) window.scrollTo(0, 0);
     setPage(x);
     open("");
     warn("");
@@ -215,7 +230,7 @@ function App() {
     nav("Ask Genie");
     type("");
     wait(true);
-    const line = { text: "", trace: [] };
+    const line = { text: "", trace: [], parts: [] };
     const base = [...messages, { user: true, text }];
     const update = () => chat([...base, { ...line }]);
     update();
@@ -223,13 +238,20 @@ function App() {
       await stream(await request("chat", { text }), (e) => {
         if (e.tool) line.trace.push(e);
         if (e.planner) line.planner = e.planner;
-        if (e.delta) line.text += e.delta;
-        if (e.error) line.text = e.error;
+        if (e.delta) {
+          line.text += e.delta;
+          line.parts.push(e.delta);
+        }
+        if (e.error) {
+          line.error = true;
+          line.text = e.error;
+        }
         if (e.done) Object.assign(line, e);
         update();
       });
       await load();
     } catch (e) {
+      line.error = true;
       line.text = e.message;
       update();
     } finally {
@@ -269,7 +291,13 @@ function App() {
   const dish = (d, rank = null, servings = 1) => {
     const n = cart.items.find((x) => x.id === d.id)?.quantity || 0;
     return (
-      <article key={d.id} className={rank !== null ? "pick" : ""}>
+      <motion.article
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ ...glide, delay: (rank ?? 0) * 0.045 }}
+        key={d.id}
+        className={rank !== null ? "pick" : ""}
+      >
         {rank !== null && <span className="rank">{rank + 1}</span>}
         <div>
           <b>{d.name}</b>
@@ -291,21 +319,26 @@ function App() {
           )}
         </div>
         {n ? (
-          <div className="counter">
-            <button aria-label="Remove one" onClick={() => change(d, n - 1)}>
+          <motion.div
+            className="counter"
+            initial={{ opacity: 0, scale: 0.86 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={glide}
+          >
+            <Button aria-label="Remove one" onClick={() => change(d, n - 1)}>
               <Minus />
-            </button>
-            {n}
-            <button aria-label="Add one" onClick={() => change(d, n + 1)}>
+            </Button>
+            <RollingNumber value={n} />
+            <Button aria-label="Add one" onClick={() => change(d, n + 1)}>
               <Plus />
-            </button>
-          </div>
+            </Button>
+          </motion.div>
         ) : (
-          <button className="soft" onClick={() => change(d, servings)}>
+          <Button className="soft" onClick={() => change(d, servings)}>
             Add {servings > 1 ? servings : ""} <Plus />
-          </button>
+          </Button>
         )}
-      </article>
+      </motion.article>
     );
   };
   const basket = (
@@ -315,30 +348,35 @@ function App() {
         <>
           {cart.items.map((d) => dish(d))}
           <h3>
-            Total <span>₹{cart.total}</span>
+            Total{" "}
+            <span>
+              ₹<RollingNumber value={cart.total} />
+            </span>
           </h3>
           <small>Estimated delivery · {cart.eta_minutes} min</small>
-          <button
+          <Button
             className="primary"
             disabled={busy}
             onClick={() => send("Review my cart")}
           >
             Review order <ArrowUpRight />
-          </button>
+          </Button>
         </>
       ) : (
         <>
           <p>Your cart is empty.</p>
-          <button className="soft" onClick={() => nav("Explore")}>
+          <Button className="soft" onClick={() => nav("Explore")}>
             Explore restaurants
-          </button>
+          </Button>
         </>
       )}
     </>
   );
   const home = page === "Ask Genie" && !messages.length;
   const composer = (
-    <form
+    <motion.form
+      layoutId={reduced ? undefined : "composer"}
+      transition={{ layout: { ...glide, duration: 0.38 } }}
       className="composer"
       onSubmit={(e) => {
         e.preventDefault();
@@ -365,7 +403,7 @@ function App() {
         }}
       />
       <div className="row">
-        <button
+        <Button
           type="button"
           className="prefs"
           onClick={() => open("Preferences")}
@@ -373,75 +411,102 @@ function App() {
           <SlidersHorizontal />
           {p.diet === "nonveg" ? "Preferences" : diets[p.diet]}
           {p.budget ? " · ₹" + p.budget : ""}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           className={"mic " + (active ? "on" : "")}
           onClick={voice}
           aria-label="Voice input"
         >
           <Mic />
-        </button>
-        <button className="send" disabled={busy} aria-label="Send message">
+        </Button>
+        <Button className="send" disabled={busy} aria-label="Send message">
           {busy ? <LoaderCircle className="spin" /> : <ArrowUp />}
-        </button>
+        </Button>
       </div>
-    </form>
+    </motion.form>
   );
   const issue = error && (
-    <button className="error" onClick={() => warn("")}>
+    <Button className="error" onClick={() => warn("")}>
       {error}
       <X />
-    </button>
+    </Button>
   );
   return (
     <>
       <header>
-        <button onClick={() => nav("Ask Genie")}>
+        <Button onClick={() => nav("Ask Genie")}>
           <Brand />
-        </button>
+        </Button>
         <nav>
           {[
             ["Ask Genie", Sparkles],
             ["Explore", Compass],
             ["Orders", ReceiptText],
           ].map(([name, Icon]) => (
-            <button
+            <Button
               key={name}
+              aria-current={page === name ? "page" : undefined}
               className={page === name ? "selected" : ""}
               onClick={() => nav(name)}
             >
+              {page === name && (
+                <motion.span
+                  className="tab-fill"
+                  layoutId={reduced ? undefined : "active-tab"}
+                  transition={glide}
+                />
+              )}
               <Icon />
               {name}
-            </button>
+            </Button>
           ))}
         </nav>
         <div className="account">
-          <button onClick={() => open("Delivery location")}>
+          <Button onClick={() => open("Delivery location")}>
             <MapPin />
             {p.city}
             <ChevronDown size={14} />
-          </button>
-          <button
+          </Button>
+          <Button
             className="bag"
             aria-label={"Cart, " + count + " items"}
             onClick={() => open("Cart")}
           >
-            <ShoppingBag />
-            {!!count && <sup>{count}</sup>}
-          </button>
-          <button
+            <motion.span
+              className="bag-icon"
+              key={count}
+              initial={{ scale: 0.85, rotate: -9 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={glide}
+            >
+              <ShoppingBag />
+            </motion.span>
+            <AnimatePresence initial={false}>
+              {!!count && (
+                <motion.sup
+                  initial={{ opacity: 0, scale: 0.6 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.6 }}
+                  transition={glide}
+                >
+                  <RollingNumber value={count} />
+                </motion.sup>
+              )}
+            </AnimatePresence>
+          </Button>
+          <Button
             className="avatar"
             aria-label="Account"
             onClick={() => open("Account")}
           >
             {me.email ? me.email[0].toUpperCase() : <UserRound />}
-          </button>
+          </Button>
         </div>
       </header>
       {!panel && issue}
       {home ? (
-        <main className="home">
+        <motion.main key="welcome" {...rise} className="home">
           <img className="mascot" alt="" src="/genie.svg" />
           <h1>
             What are you <em>craving?</em>
@@ -450,29 +515,34 @@ function App() {
           {composer}
           <div className="ideas">
             <b>Try asking</b>
-            <button onClick={() => shuffle((offset + 4) % 8)}>
+            <Button onClick={() => shuffle((offset + 4) % 8)}>
               <RefreshCw />
               Shuffle
-            </button>
+            </Button>
           </div>
           <div className="tiles">
             {suggestions.slice(offset, offset + 4).map(([label, text], i) => (
-              <button key={label} onClick={() => send(text)}>
+              <Button
+                key={label}
+                {...rise}
+                whileHover={reduced ? undefined : { y: -4 }}
+                onClick={() => send(text)}
+              >
                 <span>
                   {label}
                   <ArrowUpRight />
                 </span>
                 <i />
-              </button>
+              </Button>
             ))}
           </div>
           {orders.some((o) => o.status !== "CANCELLED") && (
-            <button className="soft usual" onClick={() => send("My usual")}>
+            <Button className="soft usual" onClick={() => send("My usual")}>
               <RotateCcw />
               Reorder my last meal
-            </button>
+            </Button>
           )}
-        </main>
+        </motion.main>
       ) : (
         <div
           className={
@@ -480,10 +550,15 @@ function App() {
             (cart.items.length && page !== "Orders" ? "split" : "")
           }
         >
-          <main>
+          <motion.main
+            key={page + (menu?.id || "")}
+            {...rise}
+            layout="position"
+            layoutDependency={!!cart.items.length}
+          >
             {page === "Ask Genie" ? (
               <div className="thread">
-                <button
+                <Button
                   className="soft restart"
                   disabled={busy}
                   onClick={() =>
@@ -495,20 +570,23 @@ function App() {
                 >
                   <Plus />
                   New chat
-                </button>
+                </Button>
                 {messages.map((m, i) =>
                   m.user ? (
-                    <div key={i} className="bubble">
+                    <motion.div key={i} {...rise} className="bubble">
                       {m.text}
-                    </div>
+                    </motion.div>
                   ) : (
-                    <div key={i} className="reply">
+                    <motion.div {...rise} key={i} className="reply">
                       <img src="/genie.svg" alt="Genie" />
                       <div>
                         {!!m.trace.length && (
                           <details>
                             <summary>
-                              {m.trace.length} tool calls
+                              {m.trace.length}{" "}
+                              {m.trace.length === 1
+                                ? "tool call"
+                                : "tool calls"}
                               {m.planner &&
                                 " · " +
                                   (m.planner.source === "bedrock"
@@ -539,7 +617,7 @@ function App() {
                             ))}
                           </details>
                         )}
-                        <div aria-live="polite">{m.text || "Checking…"}</div>
+                        <ReplyText message={m} />
                         {!!m.reasons?.length && (
                           <div className="reasons">
                             {m.reasons.map((reason, j) => (
@@ -551,6 +629,26 @@ function App() {
                           </div>
                         )}
                         {m.options?.map((d, j) => dish(d, j, m.servings))}
+                        {i === messages.length - 1 &&
+                          !busy &&
+                          m.kind === "budget" &&
+                          m.remaining !== undefined && (
+                            <div className="row">
+                              {m.remaining > 0 && (
+                                <Button
+                                  className="soft"
+                                  onClick={() => send("Show more options")}
+                                >
+                                  Show more options
+                                </Button>
+                              )}
+                              {!!count && (
+                                <Button onClick={() => open("Cart")}>
+                                  View cart
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         {m.order && (
                           <Order
                             o={
@@ -565,7 +663,7 @@ function App() {
                           !busy &&
                           ["preview", "confirm"].includes(m.kind) && (
                             <div className="row">
-                              <button
+                              <Button
                                 className="soft"
                                 onClick={() => send("Yes")}
                               >
@@ -574,14 +672,14 @@ function App() {
                                 {m.kind === "confirm"
                                   ? "confirm again"
                                   : "place order"}
-                              </button>
-                              <button onClick={() => send("No")}>
+                              </Button>
+                              <Button onClick={() => send("No")}>
                                 No thanks
-                              </button>
+                              </Button>
                             </div>
                           )}
                         {m.done && window.speechSynthesis && (
-                          <button
+                          <Button
                             className="speak"
                             aria-label="Read reply"
                             onClick={() => {
@@ -592,10 +690,10 @@ function App() {
                             }}
                           >
                             <Volume2 />
-                          </button>
+                          </Button>
                         )}
                       </div>
-                    </div>
+                    </motion.div>
                   ),
                 )}
                 <div ref={end} className="anchor" />
@@ -614,9 +712,9 @@ function App() {
               </>
             ) : menu ? (
               <>
-                <button className="soft" onClick={() => show(null)}>
+                <Button className="soft" onClick={() => show(null)}>
                   All restaurants
-                </button>
+                </Button>
                 <h2>{menu.name}</h2>
                 {menu.dishes.map((d) => dish(d))}
               </>
@@ -631,8 +729,8 @@ function App() {
                     onChange={(e) => search(e.target.value)}
                   />
                 </label>
-                {rs.map((r) => (
-                  <button
+                {rs?.map((r) => (
+                  <Button
                     className="restaurant"
                     key={r.id}
                     onClick={() =>
@@ -656,14 +754,22 @@ function App() {
                     <Clock3 />
                     {r.eta_minutes} min
                     <ChevronRight />
-                  </button>
+                  </Button>
                 ))}
-                {!rs.length && <p>No matches for your current preferences.</p>}
+                {rs?.length === 0 && (
+                  <p>No matches for your current preferences.</p>
+                )}
               </>
             )}
-          </main>
+          </motion.main>
           {cart.items.length > 0 && page !== "Orders" && (
-            <aside>{basket}</aside>
+            <motion.aside
+              initial={{ opacity: 0, x: 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={glide}
+            >
+              {basket}
+            </motion.aside>
           )}
         </div>
       )}
@@ -674,8 +780,8 @@ function App() {
           if (e.target === dialog.current) open("");
         }}
       >
-        <div key={panel}>
-          <button
+        <motion.div key={panel} {...rise}>
+          <Button
             className="close"
             aria-label="Close"
             onClick={() => {
@@ -684,22 +790,22 @@ function App() {
             }}
           >
             <X />
-          </button>
+          </Button>
           {panel === "Cart" ? (
             basket
           ) : panel === "Account" ? (
             <>
               <h2>{me.email || "Guest account"}</h2>
-              <button
+              <Button
                 className="restaurant"
                 onClick={() => open("Preferences")}
               >
                 <Leaf />
                 Food preferences
                 <ChevronRight />
-              </button>
+              </Button>
               {me.email ? (
-                <button
+                <Button
                   className="primary"
                   onClick={() =>
                     action(async () => {
@@ -710,18 +816,18 @@ function App() {
                 >
                   <LogOut />
                   Sign out
-                </button>
+                </Button>
               ) : (
                 <>
                   <p>
                     Sign in to access saved orders. Guest carts stay separate.
                   </p>
-                  <button className="primary" onClick={() => open("Sign in")}>
+                  <Button className="primary" onClick={() => open("Sign in")}>
                     Sign in
-                  </button>
-                  <button className="soft" onClick={() => open("Sign up")}>
+                  </Button>
+                  <Button className="soft" onClick={() => open("Sign up")}>
                     Create account
-                  </button>
+                  </Button>
                 </>
               )}
             </>
@@ -757,15 +863,15 @@ function App() {
                   placeholder="At least 8 characters"
                 />
               </label>
-              <button className="primary">{panel}</button>
-              <button
+              <Button className="primary">{panel}</Button>
+              <Button
                 type="button"
                 onClick={() =>
                   open(panel === "Sign in" ? "Sign up" : "Sign in")
                 }
               >
                 {panel === "Sign in" ? "Create account" : "Sign in"}
-              </button>
+              </Button>
             </form>
           ) : (
             <form
@@ -854,13 +960,17 @@ function App() {
                 Saving starts a new chat and clears an incompatible cart.
                 Allergen filters use menu labels only.
               </small>
-              <button className="primary">Save preferences</button>
+              <Button className="primary">Save preferences</Button>
             </form>
           )}
           {issue}
-        </div>
+        </motion.div>
       </dialog>
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  <MotionConfig reducedMotion="user">
+    <App />
+  </MotionConfig>,
+);

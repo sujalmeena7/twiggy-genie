@@ -9,8 +9,14 @@ after(server.stop);
 async function guest(profile = {}) {
   const { token } = await server.request("eval/token", profile);
   return {
-    chat: async (text) =>
-      (await server.request("chat", { text }, token)).at(-1),
+    chat: async (text) => {
+      const events = await server.request("chat", { text }, token);
+      return {
+        ...events.at(-1),
+        text: events.map((e) => e.delta).join(""),
+        tools: events.filter((e) => e.tool).map((e) => e.tool),
+      };
+    },
     me: () => server.request("me", undefined, token),
     add: (dish_id) => server.request("tools/add_to_cart", { dish_id }, token),
   };
@@ -72,7 +78,7 @@ test("LLM-only synonym drives a real search plan while local diet, allergens and
     return reply({
       action: "suggest",
       query: "dosa",
-      exclude: "soy",
+      exclude: ["peanut", "soy"],
       budget: 999,
       diet: "eggetarian",
     });
@@ -95,7 +101,7 @@ test("LLM-only synonym drives a real search plan while local diet, allergens and
   );
   assert.equal(filters.query, "dosa");
   assert.equal(filters.diet, "veg");
-  assert.deepEqual(filters.allergens.sort(), ["peanuts", "soy"]);
+  assert.deepEqual(filters.allergens.sort(), ["peanut", "soy"]);
   assert.equal(filters.max_price, 299);
   db.close();
 });
@@ -111,7 +117,12 @@ test("Hinglish search, ordinal selection, quantity and confirmation stay separat
   );
   assert.equal((await chat("pehla wala")).kind, "preview");
   assert.equal((await me()).cart.items[0].id, r.options[0].id);
-  assert.equal((await chat("budget ab 900")).kind, "preview");
+  const budget = await chat("Budget ab 800");
+  assert.equal(budget.kind, "budget");
+  assert.match(budget.text, /₹800/);
+  assert.ok(budget.text.includes("₹" + (800 - r.options[0].price)));
+  assert.deepEqual(budget.tools, ["view_cart"]);
+  assert.equal((await chat("haan")).kind, "clarify");
   assert.equal((await chat("isko do kar do")).kind, "preview");
   assert.equal((await me()).cart.items[0].quantity, 2);
   assert.equal((await me()).orders.length, 0);
@@ -125,7 +136,9 @@ test("Budget corrections never add another portion or permit stale consent", asy
   await assert.rejects(add("D0005"));
   assert.equal((await chat("yes")).kind, "clarify");
   assert.deepEqual((await me()).cart, before);
-  assert.equal((await chat("budget 700")).kind, "preview");
+  const capped = await chat("budget 700");
+  assert.equal(capped.kind, "budget");
+  assert.match(capped.text, /saved limit is ₹450/);
   await assert.rejects(add("D0001"));
 });
 test("Unsupported swaps, injected instructions and negated orders leave the cart unchanged", async () => {
@@ -197,4 +210,38 @@ test("Explicit replacement identifies source and destination in either order", a
   assert.equal((await chat("idli instead of dosa")).kind, "preview");
   assert.equal((await me()).cart.items.length, 1);
   assert.match((await me()).cart.items[0].name, /Idli/);
+});
+test("Budget changes acknowledge the retained cart and offer matching additions", async () => {
+  const { chat, me } = await guest();
+  const options = await chat(
+    "Mujhe kuch teekha dikhao 300 ke andar, bina peanuts",
+  );
+  assert.equal(options.options[0].price, 92);
+  await chat("pehla wala");
+  const before = (await me()).cart;
+  const reply = await chat("Budget ab 800");
+  assert.match(reply.text, /₹800.*\n.*₹92.*₹708/);
+  assert.equal(reply.remaining, 708);
+  assert.doesNotMatch(reply.text, /place/i);
+  const more = await chat("Show more options");
+  assert.equal(more.kind, "options");
+  assert.ok(
+    more.options.every(
+      (d) =>
+        d.price <= 708 &&
+        d.spice_level >= 4 &&
+        !d.allergens.includes("peanut") &&
+        d.id !== before.items[0].id,
+    ),
+  );
+  assert.deepEqual((await me()).cart, before);
+});
+test("Changing budget while browsing retains spice and never adds food", async () => {
+  const { chat, me } = await guest();
+  await chat("show spicy food under 300");
+  const reply = await chat("Budget ab 800");
+  assert.equal(reply.kind, "options");
+  assert.match(reply.text, /₹800/);
+  assert.ok(reply.options.every((d) => d.spice_level >= 4));
+  assert.equal((await me()).cart.total, 0);
 });
