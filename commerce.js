@@ -57,7 +57,10 @@ export function allowed(d, p) {
   return !(p.allergens || []).some((s) => {
     const k = allergenKey(s);
     if (["nuts", "nut"].includes(k))
-      return d.allergens.some((a) => a.includes("nut"));
+      return (
+        d.allergens.some((a) => a.includes("nut")) ||
+        /peanut|cashew|almond|pistachio|walnut/i.test(d.name)
+      );
     return (
       ![
         "peanut",
@@ -69,6 +72,8 @@ export function allowed(d, p) {
         "gluten",
       ].includes(k) ||
       d.allergens.includes(k) ||
+      (k === "peanut" && /peanut|groundnut/i.test(d.name)) ||
+      (k === "tree_nut" && /cashew|almond|pistachio|walnut/i.test(d.name)) ||
       (k === "egg" && d.veg_type === "egg") ||
       (k === "shellfish" && /prawn|crab/i.test(d.name)) ||
       (k === "dairy" && /paneer|butter|rasmalai/i.test(d.name))
@@ -107,7 +112,12 @@ const rest = z.object({
   min_price: num,
 });
 const line = dish.extend({ quantity: num, restaurant_name: str });
-const cart = { items: z.array(line), total: num, eta_minutes: num };
+const cart = {
+  items: z.array(line),
+  total: num,
+  eta_minutes: num,
+  revision: num.optional(),
+};
 const order = {
   ...cart,
   order_id: str,
@@ -145,6 +155,7 @@ export const tools = {
     "Add quantity (default 1), or set absolute quantity with mode set. Zero removes. replace_id swaps a line atomically. Pass any additional dietary or budget constraints.",
     {
       dish_id,
+      expected_revision: num.int().nonnegative().optional(),
       quantity: num.int().min(0).max(99).default(1),
       mode: z.enum(["add", "set"]).default("add"),
       replace_id: dish_id.optional(),
@@ -208,6 +219,7 @@ export function snapshot(u) {
   );
   return {
     items,
+    revision: u.revision || 0,
     total,
     eta_minutes: Math.max(0, ...items.map((d) => d.eta_minutes)),
   };
@@ -231,7 +243,7 @@ export function run(u, name, a) {
   const p = u.profile,
     location = { city: p.city, address: p.address };
   if (name === "get_menu" || name === "search_restaurants") {
-    const matches = [];
+    const results = [];
     for (const r of restaurants) {
       if (
         !r.is_open ||
@@ -248,6 +260,11 @@ export function run(u, name, a) {
         .filter(
           (d) =>
             d.restaurant_id === r.id &&
+            allowed(d, u.memory?.rules || {}) &&
+            matches(
+              { ...d, eta_minutes: d.prep_minutes + t },
+              u.memory?.rules,
+            ) &&
             allowed(d, p) &&
             allowed(d, a) &&
             d.price <=
@@ -266,7 +283,7 @@ export function run(u, name, a) {
       if (name === "get_menu")
         return { dishes: menu.sort((a, b) => b.rating - a.rating) };
       if (menu.length)
-        matches.push({
+        results.push({
           ...r,
           travel_minutes: t,
           eta_minutes: Math.min(...menu.map((d) => d.eta_minutes)),
@@ -277,9 +294,14 @@ export function run(u, name, a) {
       name !== "get_menu",
       "Restaurant closed, unknown or outside delivery area",
     );
-    return { restaurants: matches.sort((a, b) => b.rating - a.rating) };
+    return { restaurants: results.sort((a, b) => b.rating - a.rating) };
   }
   if (name === "add_to_cart") {
+    check(
+      a.expected_revision === undefined ||
+        a.expected_revision === (u.revision || 0),
+      "Cart changed. Check your cart and try again.",
+    );
     check(byId.has(a.dish_id), "Unknown dish");
     const next = { ...u.cart };
     if (a.replace_id) {
@@ -293,7 +315,11 @@ export function run(u, name, a) {
     check(n <= 99, "Maximum quantity is 99");
     if (n) next[a.dish_id] = n;
     else delete next[a.dish_id];
-    const result = snapshot({ ...u, cart: next });
+    const result = snapshot({
+      ...u,
+      cart: next,
+      revision: (u.revision || 0) + 1,
+    });
     if (n) {
       enforceChatLimits(result, u.memory?.rules);
       check(
@@ -303,6 +329,7 @@ export function run(u, name, a) {
       check(!(result.total > a.budget), "This exceeds your requested budget");
     }
     u.cart = next;
+    u.revision = result.revision;
     u.pending = null;
     return result;
   }
@@ -360,6 +387,7 @@ export function run(u, name, a) {
   u.orders.unshift(o);
   u.memory = {};
   u.cart = {};
+  u.revision = (u.revision || 0) + 1;
   u.pending = null;
   return {
     order: status(o),

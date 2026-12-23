@@ -53,21 +53,28 @@ const suggestions = [
   ["Veg favourites", "Find vegetarian food"],
   ["A little indulgence", "Show me desserts"],
 ];
-let token = localStorage.twiggy || "";
+let account = "";
 async function request(path, body, method = body ? "POST" : "GET", signal) {
   const r = await fetch("/api/" + path, {
     method,
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
+      "X-Twiggy": "web",
+      ...(account ? { "X-Account": account } : {}),
+      ...(path === "migrate"
+        ? { Authorization: "Bearer " + localStorage.twiggy }
+        : {}),
     },
     body: JSON.stringify(body),
     signal,
   });
   if (!r.ok)
-    throw Error(
-      (await r.json().catch(() => ({}))).error ||
-        "Could not complete this request.",
+    throw Object.assign(
+      Error(
+        (await r.json().catch(() => ({}))).error ||
+          "Could not complete this request.",
+      ),
+      { status: r.status },
     );
   return r.body;
 }
@@ -140,9 +147,13 @@ function App() {
     end = useRef(),
     dialog = useRef(),
     speech = useRef();
-  const load = async () => setMe(await api("me"));
-  const session = async (t) => {
-    localStorage.twiggy = token = t;
+  const load = async () => {
+    const data = await api("me");
+    account = data.account;
+    setMe(data);
+  };
+  const session = async () => {
+    account = "";
     chat([]);
     show(null);
     search("");
@@ -152,11 +163,21 @@ function App() {
     await load();
   };
   async function init() {
-    if (token)
+    if (localStorage.twiggy) {
       try {
-        return await load();
-      } catch {}
-    await session((await api("eval/token", {})).token);
+        await api("migrate", {});
+      } catch (e) {
+        if (e.status !== 401) throw e;
+      }
+      localStorage.removeItem("twiggy");
+    }
+    try {
+      await load();
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      await api("guest", {});
+      await session();
+    }
   }
   effect(() => {
     init().catch((e) => warn(e.message));
@@ -174,13 +195,18 @@ function App() {
                 setMe((old) => ({ ...old, ...data }));
             },
           );
-        } catch {}
+        } catch (e) {
+          if (!controller.signal.aborted && [401, 409].includes(e.status)) {
+            window.location.reload();
+            return;
+          }
+        }
         if (!controller.signal.aborted)
           await new Promise((r) => setTimeout(r, 1500));
       }
     })();
     return () => controller.abort();
-  }, [me?.email, token]);
+  }, [me?.account]);
   effect(() => {
     if (panel) dialog.current?.showModal();
     else dialog.current?.close();
@@ -280,8 +306,16 @@ function App() {
     count = cart.items.reduce((s, d) => s + d.quantity, 0);
   const change = (d, n) =>
     action(async () => {
-      await tool("add_to_cart", { dish_id: d.id, mode: "set", quantity: n });
-      await load();
+      try {
+        await tool("add_to_cart", {
+          dish_id: d.id,
+          mode: "set",
+          quantity: n,
+          expected_revision: cart.revision,
+        });
+      } finally {
+        await load();
+      }
     });
   const cancel = (id) =>
     action(async () => {
@@ -810,7 +844,8 @@ function App() {
                   onClick={() =>
                     action(async () => {
                       await api("logout", {});
-                      await session((await api("eval/token", {})).token);
+                      await api("guest", {});
+                      await session();
                     })
                   }
                 >
@@ -836,16 +871,13 @@ function App() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const body = Object.fromEntries(new FormData(e.currentTarget));
-                action(async () =>
-                  session(
-                    (
-                      await api(panel === "Sign in" ? "login" : "signup", {
-                        ...body,
-                        profile: p,
-                      })
-                    ).token,
-                  ),
-                );
+                action(async () => {
+                  await api(panel === "Sign in" ? "login" : "signup", {
+                    ...body,
+                    profile: p,
+                  });
+                  await session();
+                });
               }}
             >
               <h2>{panel}</h2>

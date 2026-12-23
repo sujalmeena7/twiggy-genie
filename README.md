@@ -68,9 +68,18 @@ npm test
 npm run eval
 npm run build
 npm run browser
+npm run inspector
 ```
 
-Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. Nineteen tests cover SDK discovery and calls, auth, isolation, invalid inputs, checkout, replay, two approvals, diet, allergens, budgets, closed restaurants, status transitions and follow-up edits. The mobile Chrome test goes from recommendation through cancellation.
+Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
+
+### Day 3 verification, 23 December 2026
+
+All 28 automated tests passed. The offline evaluation completed 36/40 intents with zero detected constraint violations, 6.60 mean tool calls and 20.7 ms mean local latency. The catalogue gaps described below remain.
+
+The [sanitized Inspector trace](inspector-trace.json) records discovery and successful calls to all nine tools using the official MCP Inspector CLI over Streamable HTTP. Run `npm run inspector` with development dependencies installed. The script uses a disposable account, validates each step, simulates consent after preview, tracks and cancels the order, then removes the temporary connection file. Run `npm run inspector -- --record` to regenerate the allowlisted report. It omits arguments, credentials, order IDs and menu contents.
+
+For concurrent clients, read `view_cart.revision` and pass it as `expected_revision` to `add_to_cart` when setting quantities. Refresh the cart after a conflict. Older clients can omit this field. Complete each checkout from the session that created its preview. Guest browser sessions use an HttpOnly cookie. The evaluation endpoint continues to return a bearer token.
 
 ### Day 2 verification, 22 December 2026
 
@@ -111,3 +120,5 @@ Use a single persistent Node service. Build with `npm ci && npm run build`, inje
 21 December 2026 — OpenAI Codex assisted with interpreting the challenge, architecture, commerce rules, MCP integration, deterministic agent, React implementation, styling, tests, debugging and documentation. Image generation produced the four food illustrations. The mascot is an SVG. The catalogue and sample intents come from the challenge provider. Local test and evaluation commands produced the figures above.
 
 22 December 2026 — Codex helped implement and test the optional Bedrock planner, local fallback, conversation edits, recommendation UI, safety checks and expanded tests. Live verification used two synthetic prompts per full run. Earlier debugging requests are excluded from the final smoke-test token count.
+
+23 December 2026 — Codex assisted with browser session migration, cart concurrency, dietary checks, Inspector automation and tests. The paused planner test uses a local stub to exercise simultaneous requests without calling AWS.

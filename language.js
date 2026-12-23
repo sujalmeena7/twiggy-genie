@@ -74,6 +74,19 @@ const aliases = {
   treenuts: "tree_nut",
   wheat: "gluten",
   prawn: "shellfish",
+  prawns: "shellfish",
+  shrimp: "shellfish",
+  crab: "shellfish",
+  groundnut: "peanut",
+  groundnuts: "peanut",
+  almond: "tree_nut",
+  almonds: "tree_nut",
+  cashew: "tree_nut",
+  cashews: "tree_nut",
+  pistachio: "tree_nut",
+  pistachios: "tree_nut",
+  walnut: "tree_nut",
+  walnuts: "tree_nut",
 };
 export function allergenKey(name) {
   const key = name.trim().toLowerCase().replace(/[ -]/g, "_");
@@ -108,7 +121,7 @@ export function constraints(t, prior = {}, plan = {}) {
     ...(plan.exclude || []),
   ]);
   for (const m of t.matchAll(
-    /\b(tree[ _-]?nuts?|peanuts?|nuts?|soy|soya|gluten|dairy|milk|eggs?|shellfish|wheat)\b/g,
+    /\b(tree[ _-]?nuts?|peanuts?|groundnuts?|nuts?|soy|soya|gluten|dairy|milk|eggs?|shellfish|wheat|lactose|prawns?|shrimp|crab|almonds?|cashews?|walnuts?|pistachios?)\b/g,
   )) {
     const before = t.slice(Math.max(0, m.index - 46), m.index),
       after = t.slice(m.index + m[0].length, m.index + m[0].length + 20);

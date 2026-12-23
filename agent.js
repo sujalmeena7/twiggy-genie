@@ -195,9 +195,10 @@ export async function respond(input, u, call, planner = async () => ({})) {
   const { positive, excluded } = exclusions(t, rules.excluded);
   rules.excluded = excluded;
   if (
-    /\b(?:allergic|allergy|intolerance|se allergy)\b/.test(t) &&
-    !constraints(t).allergens.length &&
-    !plan.exclude?.length
+    (/\b(?:allergic|allergies|allergy|intolerance|se allergy)\b/.test(t) &&
+      !constraints(t).allergens.length) ||
+    (/\b(?:sesame|til|mustard|celery|fish|sulphites?|sulfites?)\b/.test(t) &&
+      /allerg|intoleran|avoid|without|\bno\b|free|bina/.test(t))
   ) {
     rules.unverified = true;
     return ask(

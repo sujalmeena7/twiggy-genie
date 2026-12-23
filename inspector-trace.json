@@ -1,0 +1,18 @@
+{
+  "client": "MCP Inspector CLI",
+  "transport": "Streamable HTTP",
+  "typedTools": 9,
+  "passed": [
+    "tools/list",
+    "search_restaurants",
+    "get_menu",
+    "add_to_cart",
+    "view_cart",
+    "preview_order",
+    "place_order",
+    "track_order",
+    "cancel_order",
+    "order_history"
+  ],
+  "finalState": "CANCELLED"
+}

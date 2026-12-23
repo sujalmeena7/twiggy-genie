@@ -23,17 +23,52 @@ db.exec(
 );
 const plan = createPlanner(db);
 const hash = (s) => createHash("sha256").update(s).digest("hex");
+const busy = new Map();
+const writes = new Set([
+  "add_to_cart",
+  "preview_order",
+  "place_order",
+  "cancel_order",
+]);
+const sessionUser = (token) =>
+  db
+    .prepare("SELECT user_id FROM sessions WHERE hash=? AND expires>?")
+    .get(hash(token), Date.now())?.user_id;
+const browserToken = (req) =>
+  req.headers.cookie?.match(/(?:^|;\s*)twiggy=([\w-]{43})(?:;|$)/)?.[1];
+const cookieOptions = (req) => ({
+  httpOnly: true,
+  sameSite: "strict",
+  path: "/api",
+  secure:
+    req.secure || !["localhost", "127.0.0.1", "[::1]"].includes(req.hostname),
+});
+function revoke(token) {
+  if (token) db.prepare("DELETE FROM sessions WHERE hash=?").run(hash(token));
+}
 const get = (id) =>
   JSON.parse(db.prepare("SELECT state FROM users WHERE id=?").get(id).state);
 const save = (id, u) =>
   db.prepare("UPDATE users SET state=? WHERE id=?").run(JSON.stringify(u), id);
 function issue(id, res) {
+  const req = res.req;
+  const browser =
+    req.get("X-Twiggy") === "web" && req.path !== "/api/eval/token";
+  if (browser) revoke(browserToken(req));
+  db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
     hash(token),
     id,
     Date.now() + 7 * 86400000,
   );
+  if (browser) {
+    res.cookie("twiggy", token, {
+      ...cookieOptions(req),
+      maxAge: 7 * 86400000,
+    });
+    return res.json({ authenticated: true });
+  }
   res.json({ token });
 }
 function create(p, res, id = randomUUID(), email = null, password = null) {
@@ -60,6 +95,11 @@ app.use(express.json({ limit: "32kb" }));
 const rates = new Map();
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "no-referrer");
+  res.set(
+    "Content-Security-Policy",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  );
   if (req.headers.origin) {
     try {
       if (new URL(req.headers.origin).host !== req.headers.host)
@@ -82,6 +122,7 @@ app.use((req, res, next) => {
 });
 setInterval(() => rates.clear(), 60000).unref();
 app.post("/api/eval/token", (req, res) => create(req.body, res));
+app.post("/api/guest", (req, res) => create({}, res));
 for (const method of ["signup", "login"])
   app.post("/api/" + method, async (req, res) => {
     const { email, password } = z
@@ -106,16 +147,35 @@ for (const method of ["signup", "login"])
     issue(id, res);
   });
 app.use(["/mcp", "/api"], (req, res, next) => {
-  req.token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] || "";
-  req.uid = db
-    .prepare("SELECT user_id FROM sessions WHERE hash=? AND expires>?")
-    .get(hash(req.token), Date.now())?.user_id;
+  const browser =
+    req.baseUrl === "/api" &&
+    req.get("X-Twiggy") === "web" &&
+    !req.headers.authorization;
+  req.token =
+    (browser
+      ? browserToken(req)
+      : req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]) || "";
+  req.uid = sessionUser(req.token);
   if (!req.uid)
     return res
       .status(401)
       .set("WWW-Authenticate", "Bearer")
       .json({ error: "Please sign in again." });
+  if (browser && req.get("X-Account") && req.get("X-Account") !== req.uid)
+    return res
+      .status(409)
+      .json({ error: "Your account changed. Refresh this tab." });
+  if (busy.has(req.uid) && ["/profile", "/reset"].includes(req.path))
+    return res.status(409).json({ error: "Wait for the current chat reply." });
   next();
+});
+app.post("/api/migrate", (req, res) => {
+  check(
+    req.get("X-Twiggy") === "web" && !!req.headers.authorization,
+    "Invalid migration",
+  );
+  revoke(req.token);
+  issue(req.uid, res);
 });
 app.post("/api/reset", (req, res) => {
   const u = get(req.uid);
@@ -125,12 +185,14 @@ app.post("/api/reset", (req, res) => {
   res.json({});
 });
 app.post("/api/logout", (req, res) => {
-  db.prepare("DELETE FROM sessions WHERE hash=?").run(hash(req.token));
+  revoke(req.token);
+  if (!req.headers.authorization) res.clearCookie("twiggy", cookieOptions(req));
   res.json({});
 });
 app.get("/api/me", (req, res) => {
   const u = get(req.uid);
   res.json({
+    account: req.uid,
     email: u.email,
     profile: u.profile,
     cart: snapshot(u),
@@ -140,6 +202,7 @@ app.get("/api/me", (req, res) => {
 app.put("/api/profile", (req, res) => {
   const u = get(req.uid);
   u.profile = profile.parse(req.body);
+  u.revision = (u.revision || 0) + 1;
   u.pending = null;
   u.memory = {};
   try {
@@ -150,18 +213,35 @@ app.put("/api/profile", (req, res) => {
   save(req.uid, u);
   res.json(u.profile);
 });
-function execute(id, name, args) {
+function execute(req, name, args) {
+  const id = req.uid;
+  check(sessionUser(req.token) === id, "Session ended");
+  if (writes.has(name) && busy.has(id))
+    check(
+      req.get("X-Genie-Turn") === busy.get(id),
+      "Chat in progress. Retry after the reply.",
+    );
   check(Object.hasOwn(tools, name), "Unknown tool");
   const [, input, output] = tools[name];
-  const u = get(id),
-    result = z
-      .object(output)
-      .parse(run(u, name, z.object(input).strict().parse(args)));
-  save(id, u);
+  const u = get(id);
+  if (name === "place_order")
+    check(
+      u.pending?.session === hash(req.token),
+      "Preview again in this session.",
+    );
+  const result = z
+    .object(output)
+    .parse(run(u, name, z.object(input).strict().parse(args)));
+  if (writes.has(name)) {
+    if (name === "preview_order" || name === "place_order") {
+      if (u.pending) u.pending.session = hash(req.token);
+    }
+    save(id, u);
+  }
   return result;
 }
 app.post("/api/tools/:name", (req, res) =>
-  res.json(execute(req.uid, req.params.name, req.body)),
+  res.json(execute(req, req.params.name, req.body)),
 );
 app.post("/mcp", async (req, res) => {
   const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
@@ -177,7 +257,7 @@ app.post("/mcp", async (req, res) => {
       },
       async (args) => {
         try {
-          const result = execute(req.uid, name, args);
+          const result = execute(req, name, args);
           return {
             structuredContent: result,
             content: [{ type: "text", text: JSON.stringify(result) }],
@@ -207,6 +287,7 @@ app.get("/api/events", (req, res) => {
   });
   let last = "";
   function push() {
+    if (sessionUser(req.token) !== req.uid) return res.end();
     const u = get(req.uid),
       data = JSON.stringify({
         orders: u.orders.slice(0, 20).map(status),
@@ -223,12 +304,12 @@ app.get("/api/events", (req, res) => {
     clearTimeout(expiry);
   });
 });
-const busy = new Set();
 app.post("/api/chat", async (req, res) => {
   const text = z.string().trim().min(1).max(600).parse(req.body.text);
   const id = req.uid;
   check(!busy.has(id), "Wait for the previous reply");
-  busy.add(id);
+  const turn = randomUUID();
+  busy.set(id, turn);
   res
     .set("Content-Type", "application/x-ndjson")
     .set("X-Accel-Buffering", "no");
@@ -238,12 +319,20 @@ app.post("/api/chat", async (req, res) => {
     const url = new URL("http://127.0.0.1:" + listener.address().port + "/mcp");
     await client.connect(
       new StreamableHTTPClientTransport(url, {
-        requestInit: { headers: { authorization: "Bearer " + req.token } },
+        requestInit: {
+          headers: {
+            authorization: "Bearer " + req.token,
+            "X-Genie-Turn": turn,
+          },
+        },
       }),
     );
     const call = async (name, args = {}) => {
+      check(sessionUser(req.token) === id, "Session ended");
       if (
-        (name === "add_to_cart" || name === "preview_order") &&
+        (name === "add_to_cart" ||
+          name === "preview_order" ||
+          name === "search_restaurants") &&
         u.memory.rules
       ) {
         const current = get(id);
@@ -262,9 +351,11 @@ app.post("/api/chat", async (req, res) => {
       return parsed || {};
     });
     const fresh = get(id);
+    check(sessionUser(req.token) === id, "Session ended");
     if (!u.memory.confirm) fresh.pending = null;
     fresh.memory = u.memory;
     save(id, fresh);
+    busy.delete(id);
     for (const chunk of reply.text.match(/.{1,18}(\s|$)|\S+\s?/gs) || []) {
       emit({ delta: chunk });
       if (!process.env.FAST) await new Promise((r) => setTimeout(r, 24));
@@ -277,7 +368,7 @@ app.post("/api/chat", async (req, res) => {
     save(id, u);
     emit({ error: e.message });
   } finally {
-    busy.delete(id);
+    if (busy.get(id) === turn) busy.delete(id);
     res.end();
     await client.close().catch(() => {});
   }

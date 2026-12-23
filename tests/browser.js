@@ -15,6 +15,13 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(server.url);
   await page.locator(".tiles").waitFor();
+  const cookie = (await page.context().cookies()).find(
+    (c) => c.name === "twiggy",
+  );
+  assert.ok(
+    cookie?.httpOnly && cookie.sameSite === "Strict" && cookie.path === "/api",
+  );
+  assert.equal(await page.evaluate(() => localStorage.getItem("twiggy")), null);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
   await page.screenshot({ path: "test-output/home.png" });

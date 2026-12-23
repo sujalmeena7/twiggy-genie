@@ -1,18 +1,22 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-export async function start({ live = false } = {}) {
-  const s = spawn(process.execPath, ["server.js"], {
-    env: {
-      ...process.env,
-      AWS_BEARER_TOKEN_BEDROCK: live
-        ? process.env.AWS_BEARER_TOKEN_BEDROCK
-        : "",
-      PORT: "0",
-      DB_PATH: ":memory:",
-      FAST: "1",
+export async function start({ live = false, pausePlanner = false } = {}) {
+  const s = spawn(
+    process.execPath,
+    [pausePlanner ? "tests/paused-server.js" : "server.js"],
+    {
+      env: {
+        ...process.env,
+        AWS_BEARER_TOKEN_BEDROCK: live
+          ? process.env.AWS_BEARER_TOKEN_BEDROCK
+          : "",
+        PORT: "0",
+        DB_PATH: ":memory:",
+        FAST: "1",
+      },
+      stdio: ["ignore", "pipe", "inherit", ...(pausePlanner ? ["ipc"] : [])],
     },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  );
   const [line] = await once(s.stdout, "data");
   const url = line.toString().trim().split(" ").at(-1);
   const request = async (path, body, token) => {
@@ -32,5 +36,13 @@ export async function start({ live = false } = {}) {
         .map((l) => JSON.parse(l));
     return r.json();
   };
-  return { url, request, stop: () => s.kill() };
+  return {
+    url,
+    request,
+    stop: () => s.kill(),
+    ...(pausePlanner && {
+      paused: once(s, "message"),
+      resume: () => s.send("resume"),
+    }),
+  };
 }
