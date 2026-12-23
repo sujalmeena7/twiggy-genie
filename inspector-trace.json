@@ -1,13 +1,15 @@
 {
   "client": "MCP Inspector CLI",
   "transport": "Streamable HTTP",
-  "typedTools": 9,
+  "typedTools": 11,
   "passed": [
     "tools/list",
+    "suggest_now",
     "search_restaurants",
     "get_menu",
     "add_to_cart",
     "view_cart",
+    "compare_swaps",
     "preview_order",
     "place_order",
     "track_order",

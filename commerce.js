@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mealPeriod } from "./mealtime.js";
 import { randomUUID } from "node:crypto";
 import { matches, allergenKey } from "./language.js";
 import raw from "./data/twiggy_genie_v1/restaurants.json" with { type: "json" };
@@ -166,6 +167,45 @@ export const tools = {
     cart,
   ],
   view_cart: ["Read current cart.", {}, cart],
+  suggest_now: [
+    "Rank up to three available meals by Indian local mealtime, previous orders, rating and delivery time. Read-only, respects remaining cart budget.",
+    {
+      budget: money.optional(),
+      max_eta: money.optional(),
+      diet: diet.optional(),
+      allergens: allergies.optional(),
+    },
+    {
+      period: str,
+      choices: z.array(dish.extend({ restaurant_name: str, reason: str })),
+    },
+  ],
+  compare_swaps: [
+    "Compare cheaper, faster or milder replacements for one cart line. No mutation. Show totals and ask before using add_to_cart with replace_id, the original quantity and expected_revision.",
+    {
+      dish_id,
+      goal: z.enum(["cheaper", "faster", "milder", "any"]).default("any"),
+      budget: money.optional(),
+      max_eta: money.optional(),
+      diet: diet.optional(),
+      allergens: allergies.optional(),
+    },
+    {
+      original: line,
+      revision: num,
+      total: num,
+      eta_minutes: num,
+      choices: z.array(
+        line.extend({
+          goal: str,
+          new_total: num,
+          new_eta: num,
+          saved: num,
+          minutes_saved: num,
+        }),
+      ),
+    },
+  ],
   preview_order: [
     "Review total and request confirmation. Wait for explicit yes. Above ₹2000 the first place_order returns a second challenge.",
     {},
@@ -239,7 +279,155 @@ export function status(o) {
       : stages[Math.min(4, Math.floor((Date.now() - o.created_at) / 30000))],
   };
 }
+
+// Compare the complete basket, including the slowest unchanged line.
+function compareSwaps(u, a) {
+  const current = snapshot(u);
+  const original = current.items.find((d) => d.id === a.dish_id);
+  check(original, "Choose a dish in your cart.");
+  const rest = current.items.filter((d) => d.id !== original.id);
+  const rules = u.memory?.rules || {};
+  const unchangedEta = Math.max(0, ...rest.map((d) => d.eta_minutes));
+  const max = Math.min(
+    u.profile.budget ?? Infinity,
+    rules.budget ?? Infinity,
+    a.budget ?? Infinity,
+  );
+  const eligible = (d) =>
+    allowed(d, u.profile) &&
+    allowed(d, rules) &&
+    allowed(d, a) &&
+    matches(d, rules) &&
+    !(d.eta_minutes > a.max_eta);
+  const candidates = [];
+  const source = restaurant(original.restaurant_id);
+  if (rest.every(eligible)) {
+    for (const d of dishes) {
+      const r = restaurant(d.restaurant_id);
+      if (
+        u.cart[d.id] ||
+        !r.is_open ||
+        r.city !== u.profile.city ||
+        d.veg_type !== original.veg_type
+      )
+        continue;
+      const saved = (original.price - d.price) * original.quantity;
+      const new_total = current.total - saved;
+      if (new_total > max) continue;
+      const item = {
+        ...d,
+        quantity: original.quantity,
+        restaurant_name: r.name,
+        eta_minutes: d.prep_minutes + travel(r, u.profile),
+      };
+      if (!eligible(item)) continue;
+      const new_eta = Math.max(unchangedEta, item.eta_minutes);
+      const sameDish = d.name.split(" (")[0] === original.name.split(" (")[0];
+      candidates.push({
+        ...item,
+        new_total,
+        new_eta,
+        saved,
+        minutes_saved: current.eta_minutes - new_eta,
+        similarity: sameDish ? 2 : r.cuisine === source.cuisine ? 1 : 0,
+      });
+    }
+  }
+  const choices = [];
+  const gains = {
+    cheaper: (d) => d.saved,
+    faster: (d) => d.minutes_saved,
+    milder: (d) => original.spice_level - d.spice_level,
+  };
+  for (const goal of a.goal === "any" ? Object.keys(gains) : [a.goal]) {
+    const gain = gains[goal];
+    const ranked = candidates
+      .filter((d) => gain(d) > 0)
+      .sort(
+        (x, y) =>
+          y.similarity - x.similarity ||
+          gain(y) - gain(x) ||
+          y.rating - x.rating ||
+          x.price - y.price,
+      );
+    for (const candidate of ranked) {
+      if (
+        choices.some(
+          (d) =>
+            d.name === candidate.name &&
+            d.restaurant_id === candidate.restaurant_id,
+        )
+      )
+        continue;
+      const { similarity, ...item } = candidate;
+      choices.push({ ...item, goal });
+      if (a.goal === "any" || choices.length === 3) break;
+    }
+  }
+  return {
+    original,
+    revision: current.revision,
+    total: current.total,
+    eta_minutes: current.eta_minutes,
+    choices,
+  };
+}
 export function run(u, name, a) {
+  if (name === "suggest_now") {
+    const period = mealPeriod();
+    const base = (name) => name.split(" (")[0];
+    const familiar = new Set(
+      u.orders
+        .filter((o) => !o.cancelled)
+        .slice(0, 5)
+        .flatMap((o) => o.items.map((d) => base(d.name))),
+    );
+    const rules = u.memory?.rules || {};
+    const cap =
+      Math.min(
+        a.budget ?? Infinity,
+        u.profile.budget ?? Infinity,
+        rules.budget ?? Infinity,
+      ) - snapshot(u).total;
+    const candidates = [];
+    for (const restaurant of restaurants) {
+      if (!restaurant.is_open || restaurant.city !== u.profile.city) continue;
+      const { dishes } = run(u, "get_menu", {
+        ...a,
+        restaurant_id: restaurant.id,
+        max_price: cap,
+      });
+      for (const dish of dishes) {
+        if (u.cart[dish.id]) continue;
+        const timely = period.match.test(dish.name),
+          repeat = familiar.has(base(dish.name));
+        const rank =
+          (timely ? 2 : 0) +
+          (repeat ? 1 : 0) +
+          dish.rating -
+          dish.eta_minutes / 60;
+        const reason = repeat
+          ? "Ordered before"
+          : timely
+            ? period.label + " pick"
+            : dish.eta_minutes + " min away";
+        candidates.push({
+          rank,
+          dish: { ...dish, reason, restaurant_name: restaurant.name },
+        });
+      }
+    }
+    const choices = [];
+    for (const { dish } of candidates.sort(
+      (a, b) => b.rank - a.rank || a.dish.price - b.dish.price,
+    )) {
+      if (choices.every((d) => base(d.name) !== base(dish.name)))
+        choices.push(dish);
+      if (choices.length === 3) break;
+    }
+    return { period: period.label, choices };
+  }
+  if (name === "compare_swaps") return compareSwaps(u, a);
   const p = u.profile,
     location = { city: p.city, address: p.address };
   if (name === "get_menu" || name === "search_restaurants") {

@@ -346,6 +346,15 @@ textarea {
   color: var(--dim);
   font-size: 13px;
 }
+.ideas .now {
+  color: var(--green);
+  font-weight: 650;
+  font-size: 15px;
+  gap: 6px;
+}
+.now:hover {
+  text-decoration: underline;
+}
 .ideas b {
   font-weight: 650;
 }
@@ -883,5 +892,83 @@ dialog .error {
   }
   .reply .pick small {
     font-size: 12px;
+  }
+}
+
+.compare-link,
+.swap-choice strong,
+.review-checks span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-weight: 650;
+  font-size: 13px;
+}
+.compare-link {
+  padding: 6px 0 2px;
+}
+.compare-link:hover {
+  text-decoration: underline;
+}
+.compare-link svg,
+.swap-choice strong svg,
+.review-checks svg {
+  width: 16px;
+  height: 16px;
+}
+.swaps {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.baseline,
+.swap-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.baseline {
+  border-radius: 12px;
+  background: var(--pale);
+  padding: 12px;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 14px;
+}
+.swap-choice {
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.swap-choice strong {
+  margin-bottom: 6px;
+}
+.swap-choice b {
+  font-weight: 650;
+}
+.swap-choice small {
+  margin: 2px 0;
+}
+.projected {
+  margin-top: 6px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.review-checks {
+  display: grid;
+  gap: 5px;
+  padding-top: 10px;
+}
+@media (max-width: 500px) {
+  .swap-choice .soft {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .swap-choice .soft svg {
+    display: none;
+  }
+  .swap-choice {
+    gap: 8px;
   }
 }

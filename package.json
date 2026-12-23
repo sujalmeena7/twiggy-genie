@@ -4,6 +4,7 @@
   "description": "Conversational food ordering over authenticated MCP",
   "main": "server.js",
   "scripts": {
+    "audit:catalogue": "node tests/catalogue-audit.js",
     "inspector": "node tests/inspector.js",
     "test": "node --test tests/*.test.js",
     "build": "esbuild src/app.jsx --bundle --minify --external:/food.png --loader:.woff2=file --outdir=public/build",

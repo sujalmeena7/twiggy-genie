@@ -14,7 +14,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { tools, profile, run, check, snapshot, status } from "./commerce.js";
-import { respond } from "./agent.js";
+import { respond, answersPrompt } from "./agent.js";
 import { createPlanner } from "./bedrock.js";
 const app = express(),
   db = new DatabaseSync(process.env.DB_PATH || "twiggy.sqlite");
@@ -331,6 +331,7 @@ app.post("/api/chat", async (req, res) => {
       check(sessionUser(req.token) === id, "Session ended");
       if (
         (name === "add_to_cart" ||
+          name === "compare_swaps" ||
           name === "preview_order" ||
           name === "search_restaurants") &&
         u.memory.rules
@@ -345,6 +346,21 @@ app.post("/api/chat", async (req, res) => {
       return r.structuredContent;
     };
     const u = get(id);
+    if (
+      req.body.expected_revision !== undefined &&
+      req.body.expected_revision !== (u.revision || 0)
+    )
+      return emit({ error: "Cart changed. Refresh your choices." });
+    if (
+      req.get("X-Twiggy") === "web" &&
+      (u.memory.confirm || u.memory.comparison) &&
+      answersPrompt(text) &&
+      req.body.turn !== u.memory.turn
+    ) {
+      return emit({
+        error: "This chat changed in another tab. Review the cart again.",
+      });
+    }
     const reply = await respond(text, u, call, async (input, previous) => {
       const { plan: parsed, ...meta } = await plan(input, previous);
       emit({ planner: meta });
@@ -352,6 +368,11 @@ app.post("/api/chat", async (req, res) => {
     });
     const fresh = get(id);
     check(sessionUser(req.token) === id, "Session ended");
+    if (u.memory.confirm || u.memory.comparison) {
+      u.memory.turn = randomUUID();
+      reply.turn = u.memory.turn;
+      reply.revision = fresh.revision || 0;
+    } else delete u.memory.turn;
     if (!u.memory.confirm) fresh.pending = null;
     fresh.memory = u.memory;
     save(id, fresh);

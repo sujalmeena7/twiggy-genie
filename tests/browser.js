@@ -72,7 +72,11 @@ try {
   await page.getByRole("button", { name: "Remove one", exact: true }).click();
   await page.locator('.bag[aria-label="Cart, 1 items"]').waitFor();
   await page.locator(".bag").click();
-  await page.locator("dialog").getByText("Review order").click();
+  await page.locator("dialog").getByText("Compare swaps").click();
+  await page.locator(".swap-choice button").first().waitFor();
+  await page.waitForTimeout(550);
+  await page.screenshot({ path: "test-output/swaps.png" });
+  await page.locator(".swap-choice button").first().click();
   await page.getByText("Yes, place order").click();
   await page.locator(".order").waitFor();
   await page.getByText("Cancel order").click();

@@ -35,6 +35,9 @@ import {
   useReducedMotion,
 } from "framer-motion";
 import { Button, ReplyText, RollingNumber, glide, rise } from "./motion.jsx";
+import { SwapList, ReviewChecks } from "./comparison.jsx";
+import { ArrowLeftRight } from "lucide-react";
+import { mealPeriod } from "../mealtime.js";
 import "./style.css";
 const cities = ["Bengaluru", "Mumbai", "Delhi", "Pune", "Chennai", "Hyderabad"];
 const diets = {
@@ -251,7 +254,7 @@ function App() {
       warn(e.message);
     }
   }
-  async function send(text) {
+  async function send(text, expected_revision) {
     if (busy || !text.trim()) return;
     nav("Ask Genie");
     type("");
@@ -261,20 +264,27 @@ function App() {
     const update = () => chat([...base, { ...line }]);
     update();
     try {
-      await stream(await request("chat", { text }), (e) => {
-        if (e.tool) line.trace.push(e);
-        if (e.planner) line.planner = e.planner;
-        if (e.delta) {
-          line.text += e.delta;
-          line.parts.push(e.delta);
-        }
-        if (e.error) {
-          line.error = true;
-          line.text = e.error;
-        }
-        if (e.done) Object.assign(line, e);
-        update();
-      });
+      await stream(
+        await request("chat", {
+          text,
+          expected_revision,
+          turn: messages.at(-1)?.turn,
+        }),
+        (e) => {
+          if (e.tool) line.trace.push(e);
+          if (e.planner) line.planner = e.planner;
+          if (e.delta) {
+            line.text += e.delta;
+            line.parts.push(e.delta);
+          }
+          if (e.error) {
+            line.error = true;
+            line.text = e.error;
+          }
+          if (e.done) Object.assign(line, e);
+          update();
+        },
+      );
       await load();
     } catch (e) {
       line.error = true;
@@ -322,7 +332,7 @@ function App() {
       await tool("cancel_order", { order_id: id });
       await load();
     });
-  const dish = (d, rank = null, servings = 1) => {
+  const dish = (d, rank = null, servings = 1, cartIndex = null) => {
     const n = cart.items.find((x) => x.id === d.id)?.quantity || 0;
     return (
       <motion.article
@@ -342,10 +352,22 @@ function App() {
             {d.veg_type} · {d.eta_minutes} min · Spice {d.spice_level}/5
             {d.allergens.length ? " · " + d.allergens.join(", ") : ""}
           </small>
+          {cartIndex !== null && (
+            <Button
+              className="compare-link"
+              disabled={busy}
+              onClick={() =>
+                send("Compare swaps for item " + (cartIndex + 1), cart.revision)
+              }
+            >
+              <ArrowLeftRight />
+              Compare swaps
+            </Button>
+          )}
           {rank !== null && (
             <div className="rating">
               <Star />
-              {d.rating.toFixed(1)}{" "}
+              {d.rating.toFixed(1)} {d.reason && <span>{d.reason}</span>}
               {d.jain_friendly && d.veg_type === "veg" && (
                 <span>Jain-friendly</span>
               )}
@@ -380,7 +402,7 @@ function App() {
       <h2>My cart</h2>
       {cart.items.length ? (
         <>
-          {cart.items.map((d) => dish(d))}
+          {cart.items.map((d, i) => dish(d, null, 1, i))}
           <h3>
             Total{" "}
             <span>
@@ -548,7 +570,14 @@ function App() {
           <p>I’ll find the right meal for your taste, budget and diet.</p>
           {composer}
           <div className="ideas">
-            <b>Try asking</b>
+            <Button
+              className="now"
+              onClick={() => send("Suggest a meal for now")}
+            >
+              <Clock3 />
+              {mealPeriod().label} picks
+              <ArrowUpRight />
+            </Button>
             <Button onClick={() => shuffle((offset + 4) % 8)}>
               <RefreshCw />
               Shuffle
@@ -652,6 +681,27 @@ function App() {
                           </details>
                         )}
                         <ReplyText message={m} />
+                        {m.comparison && (
+                          <SwapList
+                            data={m.comparison}
+                            active={
+                              i === messages.length - 1 &&
+                              !busy &&
+                              m.revision === cart.revision
+                            }
+                            send={send}
+                          />
+                        )}
+                        {m.checks && <ReviewChecks data={m.checks} />}
+                        {i === messages.length - 1 &&
+                          !busy &&
+                          m.revision !== undefined &&
+                          m.revision !== cart.revision && (
+                            <small>
+                              Your cart has changed. Review it again before
+                              ordering.
+                            </small>
+                          )}
                         {!!m.reasons?.length && (
                           <div className="reasons">
                             {m.reasons.map((reason, j) => (
@@ -695,6 +745,7 @@ function App() {
                         )}
                         {i === messages.length - 1 &&
                           !busy &&
+                          m.revision === cart.revision &&
                           ["preview", "confirm"].includes(m.kind) && (
                             <div className="row">
                               <Button

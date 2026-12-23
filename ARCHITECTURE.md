@@ -38,6 +38,14 @@ The web client exchanges its previous local-storage credential once for a rotate
 
 During a chat turn the server allows only that turn's MCP client to mutate the user's cart or orders. Other users can continue ordering. The lock is released before streaming the completed answer. For direct edits, the browser sends the revision it observed. A stale edit is rejected before mutation. Relative additions remain available to clients that omit the revision. These guarantees assume one Node process per database.
 
+## How Genie compares meals
+
+The browser and external assistants share two read-only MCP tools. `suggest_now` ranks eligible items using the current Asia/Kolkata meal period, recent non-cancelled orders, rating and ETA. Time is a ranking signal. It cannot override the remaining budget or dietary filters.
+
+`compare_swaps` evaluates replacements at the original quantity, holding the rest of the cart constant. It compares total rupees and the maximum ETA across lines. If a second item still takes 30 minutes, changing a 25-minute item to a 15-minute item saves no delivery time. A faster-only request excludes that swap.
+
+The agent remembers the offered choices and cart revision. Browser replies carry the prompt identifier, which changes even when a new comparison has an identical cart. English and Hinglish answers share one normalizer. A stale answer returns before mutating the newer prompt. Selecting a current option uses `add_to_cart` with `replace_id` and `expected_revision`, followed by a fresh preview and a separate approval.
+
 ## Trade-offs
 
 The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls and stronger abuse prevention. Bedrock helps interpret language while profile enforcement and approval state remain local.

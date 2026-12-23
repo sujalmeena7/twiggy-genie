@@ -63,6 +63,13 @@ try {
     { mode: 0o600 },
   );
   const { tools } = await invoke();
+  const picks = await invoke("suggest_now");
+  assert.ok(
+    picks.choices.length &&
+      picks.choices.every(
+        (d) => d.veg_type === "veg" && !d.allergens.includes("peanut"),
+      ),
+  );
   assert.ok(
     tools.length >= 8 && tools.every((t) => t.inputSchema && t.outputSchema),
   );
@@ -75,6 +82,14 @@ try {
   await invoke("add_to_cart", { dish_id: "D0001" });
   const cart = await invoke("view_cart");
   assert.equal(cart.items.length, 1);
+  const swaps = await invoke("compare_swaps", {
+    dish_id: "D0001",
+    goal: "cheaper",
+  });
+  assert.ok(
+    swaps.choices.length &&
+      swaps.choices.every((d) => d.saved > 0 && d.new_total < cart.total),
+  );
   const preview = await invoke("preview_order");
   assert.ok(preview.confirmation_id && preview.total === cart.total);
   // Simulated yes in an isolated in-memory checkout.

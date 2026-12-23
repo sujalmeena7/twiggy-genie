@@ -56,6 +56,10 @@ The response is `{"token":"…"}`. Use that value in a Streamable HTTP client su
 | track_order | `{"order_id":"<from order>"}` |
 | cancel_order | `{"order_id":"<from order>"}` |
 | order_history | `{}` |
+| suggest_now | `{}` |
+| compare_swaps | `{"dish_id":"D0001","goal":"cheaper"}` |
+
+Ask “What should I eat right now?” for picks based on Indian Standard Time and recent orders. With a dish in the cart, try “Can you make it cheaper?” or open **Compare swaps**. Comparing leaves the cart untouched. Each choice shows how the entire order would change. Selecting one replaces the line and opens a fresh preview. See the [walkthrough and audit](JUDGE_REVIEW.md).
 
 Use `mode: "set"` for absolute quantity or quantity zero to remove. Pass `replace_id` for a single atomic swap. Show the preview and wait for user approval. Above ₹2,000 the first placement returns a new challenge. Ask again before using the new ID. Replays and expired IDs fail. An external host must collect actual human consent. The server can validate the challenge sequence but cannot observe the host's UI.
 
@@ -69,15 +73,18 @@ npm run eval
 npm run build
 npm run browser
 npm run inspector
+npm run audit:catalogue
 ```
 
 Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
 
 ### Day 3 verification, 23 December 2026
 
-All 28 automated tests passed. The offline evaluation completed 36/40 intents with zero detected constraint violations, 6.60 mean tool calls and 20.7 ms mean local latency. The catalogue gaps described below remain.
+All 36 automated tests passed. The offline evaluation completed 36/40 intents with zero detected constraint violations, 6.60 mean tool calls, 20.1 ms mean local latency and $0 model charges. The catalogue gaps described below remain.
 
-The [sanitized Inspector trace](inspector-trace.json) records discovery and successful calls to all nine tools using the official MCP Inspector CLI over Streamable HTTP. Run `npm run inspector` with development dependencies installed. The script uses a disposable account, validates each step, simulates consent after preview, tracks and cancels the order, then removes the temporary connection file. Run `npm run inspector -- --record` to regenerate the allowlisted report. It omits arguments, credentials, order IDs and menu contents.
+The separate commerce audit checked all 3,000 dishes across 19,742 cases. It verified 7,436 allowed additions and 12,306 rejections. The mobile Chrome test also compared alternatives, applied a swap and checked the new preview before ordering.
+
+The [sanitized Inspector trace](inspector-trace.json) records discovery and successful calls to all eleven tools using the official MCP Inspector CLI over Streamable HTTP. Run `npm run inspector` with development dependencies installed. The script uses a disposable account, validates each step, simulates consent after preview, tracks and cancels the order, then removes the temporary connection file. Run `npm run inspector -- --record` to regenerate the allowlisted report. It omits arguments, credentials, order IDs and menu contents.
 
 For concurrent clients, read `view_cart.revision` and pass it as `expected_revision` to `add_to_cart` when setting quantities. Refresh the cart after a conflict. Older clients can omit this field. Complete each checkout from the session that created its preview. Guest browser sessions use an HttpOnly cookie. The evaluation endpoint continues to return a bearer token.
 
@@ -122,3 +129,5 @@ Use a single persistent Node service. Build with `npm ci && npm run build`, inje
 22 December 2026 — Codex helped implement and test the optional Bedrock planner, local fallback, conversation edits, recommendation UI, safety checks and expanded tests. Live verification used two synthetic prompts per full run. Earlier debugging requests are excluded from the final smoke-test token count.
 
 23 December 2026 — Codex assisted with browser session migration, cart concurrency, dietary checks, Inspector automation and tests. The paused planner test uses a local stub to exercise simultaneous requests without calling AWS.
+
+Codex also helped audit the ordering flow, implement cart comparisons and time-based suggestions, and test stale tabs and catalogue rules. The Day 3 regression runs used the offline planner.
