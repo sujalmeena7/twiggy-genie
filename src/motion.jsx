@@ -56,17 +56,9 @@ function Thinking() {
       <div className="thinking-label">
         <Soup /> Genie is thinking
         <span className="dots" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <motion.i
-              key={i}
-              animate={
-                reduced
-                  ? {}
-                  : { y: [0, -3, 0, 0], opacity: [0.45, 1, 0.45, 0.45] }
-              }
-              transition={{ repeat: Infinity, duration: 1.15, delay: i * 0.13 }}
-            />
-          ))}
+          <i />
+          <i />
+          <i />
         </span>
       </div>
       <div aria-hidden="true" className="food-quote">

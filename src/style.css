@@ -175,8 +175,31 @@ nav button.selected {
 .dots i {
   background: currentColor;
   border-radius: 50%;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
+  animation: genie-bounce 1.05s ease-in-out infinite;
+}
+.dots i:nth-child(2) {
+  animation-delay: 140ms;
+}
+.dots i:nth-child(3) {
+  animation-delay: 280ms;
+}
+@keyframes genie-bounce {
+  0%,
+  54%,
+  100% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0.55;
+  }
+  24% {
+    transform: translateY(-6px) scale(1.1);
+    opacity: 1;
+  }
+  42% {
+    transform: translateY(1px) scale(1.05, 0.9);
+    opacity: 0.8;
+  }
 }
 .food-quote {
   font:

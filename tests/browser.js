@@ -48,6 +48,20 @@ try {
   await page.locator(".tiles button").first().click();
   await pending;
   try {
+    await page.waitForFunction(() => {
+      const dots = [...document.querySelectorAll(".dots i")];
+      const heights = dots.map((dot) => dot.getBoundingClientRect().top);
+      return (
+        dots.length === 3 && Math.max(...heights) - Math.min(...heights) > 4
+      );
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".dots i")].every(
+        (dot) => getComputedStyle(dot).animationName === "none",
+      ),
+    );
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     const quote = page.locator(".food-quote span");
     await quote.waitFor();
     const first = await quote.textContent();
