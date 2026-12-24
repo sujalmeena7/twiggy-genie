@@ -26,6 +26,6 @@ Use the [test token instructions](README.md) with Bengaluru, veg, peanut exclusi
 | Agent | A restaurant match could obscure a missing requested dish. A fee question could trigger cancellation | [Decision tests](tests/decisions.test.js) verify an unchanged cart and an active order |
 | Guardrails | A direct client can skip conversational guidance | [Catalogue audit](tests/catalogue-audit.js) checks additions and verifies rejected attempts leave the cart empty |
 | Evaluation | A fallback suggestion could inflate the completion rate | 36 of 40 offline tasks passed. Missing chicken biryani in Delhi and Pune and desserts in Mumbai and Hyderabad count as four failures |
-| Deployment | Local success does not demonstrate public availability | Pending HTTPS deployment, incognito checkout, remote MCP and restart persistence checks |
+| Deployment | Local success does not demonstrate public availability | Local TLS, isolated Chrome checkout, bearer MCP and Node restart passed. Public HTTPS and remote access remain pending |
 
 Run the [verification commands](README.md#verification) after importing the private archive. The catalogue audit covers 3,000 dishes and 19,742 individual commerce checks. Of 12,306 expected rejections, 225 were closed, 2,775 outside the city, 2,775 above budget, 3,664 incompatible with diet and 2,867 matched a listed allergen. These counts measure code paths, not independent user conversations. Hidden tasks and live model performance remain unmeasured by this run.

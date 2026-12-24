@@ -13,7 +13,11 @@
     "dev": "npm run build && npm start",
     "eval": "node eval.js",
     "seed": "node seed.js",
-    "browser": "node tests/browser.js"
+    "browser": "node tests/browser.js",
+    "journey": "node tests/journey.js",
+    "persistence": "node tests/persistence.js",
+    "verify:https": "node tests/https.js",
+    "verify:docker": "docker build -t twiggy-genie:day4 . && node tests/persistence.js --docker"
   },
   "keywords": [],
   "author": "",

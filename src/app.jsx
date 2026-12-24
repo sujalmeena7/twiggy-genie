@@ -12,6 +12,12 @@ import {
   ArrowUpRight,
   SlidersHorizontal,
   Mic,
+  Bike,
+  ChefHat,
+  CircleCheck,
+  PackageCheck,
+  Store,
+  CircleX,
   Plus,
   Minus,
   X,
@@ -84,9 +90,10 @@ async function request(path, body, method = body ? "POST" : "GET", signal) {
 async function api(...args) {
   return new Response(await request(...args)).json();
 }
-async function stream(body, fn) {
+async function stream(body, fn, heartbeat) {
   let buffer = "";
   for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+    heartbeat?.();
     buffer += chunk;
     const lines = buffer.split("\n");
     buffer = lines.pop();
@@ -102,32 +109,51 @@ function Brand() {
     </div>
   );
 }
-function Order({ o, send }) {
-  const stages = [
-    "PLACED",
-    "ACCEPTED",
-    "PREPARING",
-    "OUT_FOR_DELIVERY",
-    "DELIVERED",
-  ];
+const stages = [
+  ["PLACED", "Placed", PackageCheck],
+  ["ACCEPTED", "Accepted", Store],
+  ["PREPARING", "Cooking", ChefHat],
+  ["OUT_FOR_DELIVERY", "On the way", Bike],
+  ["DELIVERED", "Delivered", CircleCheck],
+];
+function Order({ o, send, offline }) {
+  const step = stages.findIndex(([code]) => code === o.status);
+  const active = step >= 0 && step < 4;
+  const Icon = stages[step]?.[2] || CircleX;
   return (
-    <section className="order">
-      <strong>{o.status.replaceAll("_", " ")}</strong>
+    <section className="order" aria-label="Order tracking">
+      <div className="tracking-title" role="status" aria-atomic="true">
+        <Icon aria-hidden="true" />
+        <strong>{o.status.replaceAll("_", " ")}</strong>
+        {active && (
+          <small>{offline ? "Reconnecting…" : "Live · Simulation"}</small>
+        )}
+      </div>
+      {step >= 0 && (
+        <ol className="journey" aria-label="Delivery progress">
+          {stages.map(([code, label], i) => (
+            <li
+              key={code}
+              aria-current={i === step ? "step" : undefined}
+              className={i <= step ? "complete" : ""}
+            >
+              <span>{i < step ? <Check aria-hidden="true" /> : null}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
       <p>{o.items.map((d) => d.quantity + " × " + d.name).join(", ")}</p>
       <small>
         {o.city} · ₹{o.total} · {new Date(o.created_at).toLocaleString("en-IN")}
       </small>
-      {o.status !== "CANCELLED" && (
-        <div className="steps">
-          {stages.map((s, i) => (
-            <i className={i <= stages.indexOf(o.status) ? "on" : ""} key={s} />
-          ))}
+      {active && step < 2 && (
+        <div className="cancel-row">
+          <Button className="soft" onClick={() => send(o.order_id)}>
+            Cancel order
+          </Button>
+          <small>Until cooking starts</small>
         </div>
-      )}
-      {stages.slice(0, 2).includes(o.status) && (
-        <Button className="soft" onClick={() => send(o.order_id)}>
-          Cancel order
-        </Button>
       )}
     </section>
   );
@@ -145,6 +171,7 @@ function App() {
     [menu, show] = state(),
     [query, search] = state(""),
     [active, listen] = state(false),
+    [offline, disconnect] = state(true),
     [offset, shuffle] = state(0);
   const area = useRef(),
     end = useRef(),
@@ -187,28 +214,51 @@ function App() {
   }, []);
   effect(() => {
     if (!me) return;
-    const controller = new AbortController();
+    let controller,
+      closed = false;
+    const offline = () => controller?.abort();
+    window.addEventListener("offline", offline);
     (async () => {
-      while (!controller.signal.aborted) {
+      while (!closed) {
+        controller = new AbortController();
+        let timer;
+        const heartbeat = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(), 12000);
+        };
+        heartbeat();
         try {
           await stream(
             await request("events", undefined, "GET", controller.signal),
             (data) => {
-              if (!controller.signal.aborted)
-                setMe((old) => ({ ...old, ...data }));
+              if (!controller.signal.aborted) {
+                disconnect(false);
+                setMe((old) =>
+                  old.account === me.account ? { ...old, ...data } : old,
+                );
+              }
             },
+            heartbeat,
           );
         } catch (e) {
           if (!controller.signal.aborted && [401, 409].includes(e.status)) {
             window.location.reload();
             return;
           }
+        } finally {
+          clearTimeout(timer);
         }
-        if (!controller.signal.aborted)
+        if (!closed) {
+          disconnect(true);
           await new Promise((r) => setTimeout(r, 1500));
+        }
       }
     })();
-    return () => controller.abort();
+    return () => {
+      closed = true;
+      window.removeEventListener("offline", offline);
+      controller.abort();
+    };
   }, [me?.account]);
   effect(() => {
     if (panel) dialog.current?.showModal();
@@ -285,31 +335,84 @@ function App() {
           update();
         },
       );
-      await load();
+      if (!line.done && !line.error) throw Error("Incomplete reply");
+      await load().catch(() =>
+        warn("Couldn’t refresh your cart. Check Orders before retrying."),
+      );
     } catch (e) {
       line.error = true;
-      line.text = e.message;
+      line.text = e.status
+        ? e.message
+        : "Connection interrupted. Check your cart and Orders before trying again.";
       update();
     } finally {
       wait(false);
     }
   }
+  function abortVoice() {
+    const r = speech.current;
+    speech.current = null;
+    listen(false);
+    r?.abort();
+  }
+  effect(() => {
+    if (panel || page !== "Ask Genie" || busy) abortVoice();
+  }, [panel, page, busy, me?.account]);
   function voice() {
-    if (active) return speech.current.stop();
+    if (speech.current) return abortVoice();
     const Recognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
+    const fail = (message) => {
+      speech.current = null;
+      listen(false);
+      warn(message);
+      area.current?.focus();
+    };
     if (!Recognition)
-      return warn(
-        "Voice input needs a browser with speech recognition. You can still type here.",
+      return fail(
+        "Voice input is unavailable here. Type your request instead.",
       );
-    const r = (speech.current = new Recognition());
-    r.lang = "en-IN";
-    r.onresult = (e) => type(e.results[0][0].transcript);
-    r.onend = () => listen(false);
-    r.onerror = () =>
-      warn("Couldn’t hear you. Check microphone access and try again.");
-    r.start();
-    listen(true);
+    warn("");
+    try {
+      const r = (speech.current = new Recognition());
+      r.lang = "en-IN";
+      r.onresult = (event) => {
+        if (speech.current !== r) return;
+        const words = event.results[0][0].transcript.trim();
+        const draft = [area.current.value, words].filter(Boolean).join(" ");
+        if (draft.length > 600)
+          return fail(
+            "That would exceed 600 characters. Your original draft is still here.",
+          );
+        speech.current = null;
+        listen(false);
+        type(draft);
+        area.current?.focus();
+      };
+      r.onend = () => {
+        if (speech.current === r)
+          fail("No speech detected. Try again or type below.");
+      };
+      r.onerror = ({ error }) => {
+        if (speech.current !== r) return;
+        fail(
+          {
+            "not-allowed":
+              "Microphone blocked. Allow access in site settings or keep typing.",
+            "service-not-allowed":
+              "Voice service blocked. You can still type here.",
+            "audio-capture":
+              "No microphone found. Check your input device or keep typing.",
+            network:
+              "Voice service unavailable. Check your connection or keep typing.",
+          }[error] || "No speech detected. Try again or type below.",
+        );
+      };
+      listen(true);
+      r.start();
+    } catch {
+      fail("Couldn’t start the microphone. Try again or type below.");
+    }
   }
   if (!me) return <main>{error || <LoaderCircle className="spin" />}</main>;
   const { cart, orders, profile: p } = me,
@@ -439,6 +542,9 @@ function App() {
         send(value);
       }}
     >
+      <div role="status" className="voice-status">
+        {active ? "Listening… Tap the mic to stop." : ""}
+      </div>
       <textarea
         ref={area}
         rows="2"
@@ -452,7 +558,8 @@ function App() {
         value={value}
         onChange={(e) => type(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (e.key === "Escape" && active) abortVoice();
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send(value);
           }
@@ -472,7 +579,9 @@ function App() {
           type="button"
           className={"mic " + (active ? "on" : "")}
           onClick={voice}
-          aria-label="Voice input"
+          disabled={busy}
+          aria-pressed={active}
+          aria-label={active ? "Stop listening" : "Voice input"}
         >
           <Mic />
         </Button>
@@ -484,7 +593,7 @@ function App() {
   );
   const issue = error && (
     <Button className="error" onClick={() => warn("")}>
-      {error}
+      <span role="alert">{error}</span>
       <X />
     </Button>
   );
@@ -561,6 +670,9 @@ function App() {
         </div>
       </header>
       {!panel && issue}
+      <div className="sr-only" role="status">
+        {busy ? "Genie is working" : ""}
+      </div>
       {home ? (
         <motion.main key="welcome" {...rise} className="home">
           <img className="mascot" alt="" src="/genie.svg" />
@@ -735,6 +847,7 @@ function App() {
                           )}
                         {m.order && (
                           <Order
+                            offline={offline}
                             o={
                               orders.find(
                                 (o) => o.order_id === m.order.order_id,
@@ -789,7 +902,12 @@ function App() {
                 <h2>My orders</h2>
                 {orders.length ? (
                   orders.map((o) => (
-                    <Order key={o.order_id} o={o} send={cancel} />
+                    <Order
+                      offline={offline}
+                      key={o.order_id}
+                      o={o}
+                      send={cancel}
+                    />
                   ))
                 ) : (
                   <p>Your orders will appear here.</p>
@@ -860,6 +978,7 @@ function App() {
       )}
       <dialog
         ref={dialog}
+        aria-label={panel}
         onCancel={() => open("")}
         onClick={(e) => {
           if (e.target === dialog.current) open("");
@@ -1046,7 +1165,7 @@ function App() {
               <Button className="primary">Save preferences</Button>
             </form>
           )}
-          {issue}
+          {panel && issue}
         </motion.div>
       </dialog>
     </>

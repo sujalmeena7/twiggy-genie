@@ -76,7 +76,20 @@ npm run inspector
 npm run audit:catalogue
 ```
 
-Tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
+The default tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
+
+### Day 4 local verification, 24 December 2026
+
+The build, 36 regression tests, mobile Chrome checkout, all 11 Inspector tools and 19,742 catalogue checks passed. The offline evaluation passed 36/40 tasks with zero detected constraint violations, 6.6 mean tool calls, 28.1 ms mean local latency and $0 model charges. See the four catalogue misses below.
+
+| Command | What it checks |
+| --- | --- |
+| `npm run journey` | Mobile Chrome with touch and reduced motion. Simulates microphone denial and recognition, completes checkout by keyboard, drops and restores connectivity, watches all five live stages over two minutes and interrupts a reply. |
+| `npm run persistence` | Restarts Node against a disposable on-disk SQLite database. A real MCP client verifies the original session, new login, cart, order history and isolation of a second account. |
+| `npm run verify:https` | Creates a temporary local TLS proxy using OpenSSL. Checks an isolated Chrome signup, Secure HttpOnly cookie, checkout, cancellation and bearer MCP. The certificate is scoped to the test and never installed in the OS. |
+| `npm run verify:docker` | Builds the Linux image with Docker BuildKit, mounts the private archive read-only, replaces the container and verifies persistence using a disposable named volume. |
+
+These commands do not use Bedrock. The local HTTPS test requires Chrome and OpenSSL (Git for Windows supplies a compatible binary). It does not validate a public certificate or a hosting provider.
 
 ### Day 3 verification, 23 December 2026
 
@@ -120,7 +133,7 @@ The four misses are intents 15 and 29 (chicken biryani in Delhi and Pune) and 20
 
 ## Deployment
 
-Use a single persistent Node service. Build with `npm ci && npm run build`, inject the original ZIP privately as a mounted file with `TWIGGY_ARCHIVE`, then start with `npm run seed && npm start`. Alternatively set a private `TWIGGY_ARCHIVE_BASE64` variable if the host supports its size. Keep dataset files outside public. Set `DB_PATH` to a writable persistent disk. Preserve Host, HTTPS, bearer headers and unbuffered streams in the proxy. The optional Dockerfile expects writable /storage and a runtime dataset secret. Docker and public hosting are pending verification. Do not deploy to ephemeral multi-instance functions with this storage design.
+Use a single persistent Node service. Build with `npm ci && npm run build`, inject the original ZIP privately as a mounted file with `TWIGGY_ARCHIVE`, then start with `npm run seed && npm start`. Alternatively set a private `TWIGGY_ARCHIVE_BASE64` variable if the host supports its size. Keep dataset files outside public. Set `DB_PATH` to a writable persistent disk. Preserve Host, HTTPS, bearer headers and unbuffered streams in the proxy. The Dockerfile expects writable /storage and a runtime dataset secret. Configure the readiness probe at `GET /healthz`. It checks SQLite after the catalogue loads. Keep the proxy idle timeout above the two-second SSE heartbeat and disable streaming buffers. Local Docker replacement passed on 24 December 2026 with a read-only ZIP mount, a persistent volume and two isolated MCP users. Public hosting remains unverified. Do not deploy to ephemeral multi-instance functions with this storage design.
 
 ## AI usage log
 
@@ -131,3 +144,5 @@ Use a single persistent Node service. Build with `npm ci && npm run build`, inje
 23 December 2026 — Codex assisted with browser session migration, cart concurrency, dietary checks, Inspector automation and tests. The paused planner test uses a local stub to exercise simultaneous requests without calling AWS.
 
 Codex also helped audit the ordering flow, implement cart comparisons and time-based suggestions, and test stale tabs and catalogue rules. The Day 3 regression runs used the offline planner.
+
+24 December 2026 — Codex assisted with the accessible tracker, speech recovery, connectivity handling, Docker packaging and local browser, persistence and TLS testing. Speech events were simulated. No live model or hosting resources were used.

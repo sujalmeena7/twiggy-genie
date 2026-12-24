@@ -91,6 +91,7 @@ function create(p, res, id = randomUUID(), email = null, password = null) {
   );
   issue(id, res);
 }
+app.disable("x-powered-by");
 app.use(express.json({ limit: "32kb" }));
 const rates = new Map();
 app.use((req, res, next) => {
@@ -121,6 +122,15 @@ app.use((req, res, next) => {
   next();
 });
 setInterval(() => rates.clear(), 60000).unref();
+app.get("/healthz", (_, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    db.prepare("SELECT id FROM users LIMIT 1").get();
+    res.json({ status: "ok" });
+  } catch {
+    res.status(503).json({ status: "unavailable" });
+  }
+});
 app.post("/api/eval/token", (req, res) => create(req.body, res));
 app.post("/api/guest", (req, res) => create({}, res));
 for (const method of ["signup", "login"])

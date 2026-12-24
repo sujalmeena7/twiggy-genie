@@ -46,6 +46,12 @@ The browser and external assistants share two read-only MCP tools. `suggest_now`
 
 The agent remembers the offered choices and cart revision. Browser replies carry the prompt identifier, which changes even when a new comparison has an identical cart. English and Hinglish answers share one normalizer. A stale answer returns before mutating the newer prompt. Selecting a current option uses `add_to_cart` with `replace_id` and `expected_revision`, followed by a fresh preview and a separate approval.
 
+## Delivery updates and recovery
+
+The simulator derives the order stage from its persisted creation time. Every 30 seconds it advances by one step, completing in two minutes. Catalogue delivery estimates are separate from this accelerated demo clock. Cancellation is available through acceptance. The browser reads an authenticated SSE snapshot on connection and changes thereafter, with a two-second heartbeat. After a network drop or 12 seconds of silence the client reconnects and fetches the current snapshot. An interrupted chat response never automatically replays an order.
+
+The container receives the ZIP at runtime, verifies its checksum and extracts the catalogue outside the static web root. SQLite lives on the persistent volume. The HTTP readiness check only reports whether the service can read its database. The [local test commands](README.md#verification) cover process restarts and a TLS proxy with a temporary certificate. A public deployment still needs separate checks against its actual origin.
+
 ## Trade-offs
 
 The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls and stronger abuse prevention. Bedrock helps interpret language while profile enforcement and approval state remain local.
