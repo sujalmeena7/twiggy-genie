@@ -30,6 +30,36 @@ try {
     await page.waitForTimeout(350);
     assert.equal(await page.locator("nav [aria-current]").innerText(), name);
     assert.equal(await page.locator(".tab-fill").count(), 1);
+    if (name === "Explore") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".venue-icon svg").first().waitFor();
+      await page.getByLabel("Sort restaurants").selectOption("eta");
+      const minutes = (
+        await page.locator(".venue-stats span:last-child").allTextContents()
+      ).map(Number.parseFloat);
+      assert.ok(minutes.length > 1);
+      assert.deepEqual(
+        minutes,
+        minutes.toSorted((a, b) => a - b),
+      );
+      await page
+        .getByLabel("Cuisine", { exact: true })
+        .selectOption("South Indian");
+      const labels = await page.locator(".restaurant small").allTextContents();
+      assert.ok(
+        labels.length &&
+          labels.every((label) => label.startsWith("South Indian")),
+      );
+      await page.getByLabel("Search restaurants and dishes").fill("dosa");
+      await page.waitForResponse("**/api/tools/search_restaurants");
+      await page.locator(".restaurant").first().click();
+      await page.locator(".dish-title").first().waitFor();
+      assert.ok(
+        (await page.locator(".dish-title").allTextContents()).every((label) =>
+          /dosa/i.test(label),
+        ),
+      );
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);

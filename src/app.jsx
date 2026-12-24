@@ -33,6 +33,14 @@ import {
   LoaderCircle,
   Utensils,
   RefreshCw,
+  Soup,
+  Salad,
+  Fish,
+  CookingPot,
+  CakeSlice,
+  Wheat,
+  Flame,
+  Sandwich,
 } from "lucide-react";
 import {
   AnimatePresence,
@@ -100,6 +108,64 @@ async function stream(body, fn, heartbeat) {
     for (const l of lines)
       if (l && !l.startsWith(":")) fn(JSON.parse(l.replace(/^data: /, "")));
   }
+}
+const cuisines = {
+  "South Indian": [Wheat, "gold"],
+  "North Indian": [CookingPot, "coral"],
+  Chinese: [Soup, "coral"],
+  Biryani: [Flame, "gold"],
+  "Street Food": [Sandwich, "gold"],
+  Healthy: [Salad, "mint"],
+  Desserts: [CakeSlice, "rose"],
+  Seafood: [Fish, "blue"],
+};
+function WelcomeArt() {
+  return (
+    <div className="welcome-art" aria-hidden="true">
+      <svg
+        viewBox="0 0 620 112"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path
+          className="trail"
+          d="M18 86C70 107 89 15 55 35S85 97 144 54 M457 58C519 98 592 14 556 32S553 101 605 75"
+        />
+        <g className="chilli" transform="translate(121 26) rotate(-14 34 28)">
+          <path
+            fill="#ff9470"
+            d="M4 34Q29 48 46 19C55 5 69 18 62 31Q40 63 4 34Z"
+          />
+          <path stroke="white" d="M31 43Q42 42 49 32" />
+          <path
+            fill="#95d282"
+            d="M46 20Q52 7 62 16Q64 7 75 8L75 11Q66 11 65 20Q70 26 61 32L60 24L54 26L55 20Z"
+          />
+        </g>
+        <g transform="translate(417 31) rotate(21 36 28)">
+          <path d="M2 22C2 65 66 69 70 22Z" fill="#ffda65" />
+          <path d="M9 22C10 57 59 57 63 22Z" fill="#fff9db" />
+          <path
+            d="M15 27Q20 52 34 27M39 27Q54 51 57 27"
+            fill="#ffda65"
+            stroke="none"
+          />
+          <path d="M36 23L19 41M36 23V47M36 23L53 42" />
+        </g>
+        <g fill="#bade93">
+          <path d="M204 26Q214 4 232 9Q227 29 204 26ZM205 26L220 16M390 85Q391 66 411 65Q407 85 390 85ZM390 85L401 74" />
+          <path d="M507 41Q491 33 497 18Q512 24 507 41ZM108 67Q117 85 98 93Q94 75 108 67Z" />
+        </g>
+        <path
+          stroke="#e8ac3a"
+          d="M209 79l2 10m-6-4 11-2M407 16l-2 10m-4-6 11 2M78 16l5 5m-6 1 6-7M532 90l2 9m-6-4 10-2"
+        />
+      </svg>
+      <img className="mascot" alt="" src="/genie.svg" />
+    </div>
+  );
 }
 function Brand() {
   return (
@@ -170,6 +236,8 @@ function App() {
     [rs, list] = state(null),
     [menu, show] = state(),
     [query, search] = state(""),
+    [category, filterCuisine] = state(""),
+    [sort, setSort] = state("rating"),
     [active, listen] = state(false),
     [offline, disconnect] = state(true),
     [offset, shuffle] = state(0);
@@ -187,6 +255,8 @@ function App() {
     chat([]);
     show(null);
     search("");
+    filterCuisine("");
+    setSort("rating");
     type("");
     setPage("Ask Genie");
     open("");
@@ -279,7 +349,7 @@ function App() {
     let current = true;
     const timer = setTimeout(
       () =>
-        tool("search_restaurants", { query })
+        tool("search_restaurants", { query: query.trim() })
           .then((r) => current && list(r.restaurants))
           .catch((e) => warn(e.message)),
       query ? 180 : 0,
@@ -417,6 +487,15 @@ function App() {
   if (!me) return <main>{error || <LoaderCircle className="spin" />}</main>;
   const { cart, orders, profile: p } = me,
     count = cart.items.reduce((s, d) => s + d.quantity, 0);
+  const venues = rs
+    ?.filter((r) => !category || category === r.cuisine)
+    .sort((a, b) =>
+      sort === "price"
+        ? a.min_price - b.min_price
+        : sort === "eta"
+          ? a.eta_minutes - b.eta_minutes
+          : b.rating - a.rating,
+    );
   const change = (d, n) =>
     action(async () => {
       try {
@@ -447,14 +526,39 @@ function App() {
       >
         {rank !== null && <span className="rank">{rank + 1}</span>}
         <div>
-          <b>{d.name}</b>
-          <small>
-            {d.restaurant_name || menu?.name} · ₹{d.price}
+          <b className="dish-title">{d.name}</b>
+          <small className="dish-source">
+            <strong>₹{d.price}</strong> · {d.restaurant_name || menu?.name}
+            {cartIndex === null && (
+              <span className="dish-rating" aria-label={"Rating " + d.rating}>
+                <Star />
+                {d.rating.toFixed(1)}
+              </span>
+            )}
           </small>
-          <small>
-            {d.veg_type} · {d.eta_minutes} min · Spice {d.spice_level}/5
-            {d.allergens.length ? " · " + d.allergens.join(", ") : ""}
-          </small>
+          <div className="facts">
+            <span className={"diet-mark " + d.veg_type}>
+              {d.veg_type === "nonveg"
+                ? "Non-veg"
+                : d.veg_type === "egg"
+                  ? "Egg"
+                  : "Veg"}
+            </span>
+            <span>
+              <Clock3 />
+              {d.eta_minutes} min
+            </span>
+            <span>
+              <Flame />
+              Spice {d.spice_level}/5
+            </span>
+          </div>
+          {!!d.allergens.length && (
+            <small className="contains">
+              Contains{" "}
+              {d.allergens.map((a) => a.replaceAll("_", " ")).join(", ")}
+            </small>
+          )}
           {cartIndex !== null && (
             <Button
               className="compare-link"
@@ -467,15 +571,15 @@ function App() {
               Compare swaps
             </Button>
           )}
-          {rank !== null && (
-            <div className="rating">
-              <Star />
-              {d.rating.toFixed(1)} {d.reason && <span>{d.reason}</span>}
-              {d.jain_friendly && d.veg_type === "veg" && (
-                <span>Jain-friendly</span>
-              )}
-            </div>
-          )}
+          {rank !== null &&
+            (d.reason || (d.jain_friendly && d.veg_type === "veg")) && (
+              <div className="rating">
+                {d.reason && <span>{d.reason}</span>}
+                {d.jain_friendly && d.veg_type === "veg" && (
+                  <span>Jain-friendly</span>
+                )}
+              </div>
+            )}
         </div>
         {n ? (
           <motion.div
@@ -512,7 +616,21 @@ function App() {
               ₹<RollingNumber value={cart.total} />
             </span>
           </h3>
-          <small>Estimated delivery · {cart.eta_minutes} min</small>
+          {p.budget > 0 && (
+            <div className="spend">
+              <progress
+                aria-label="Saved budget used"
+                value={cart.total}
+                max={p.budget}
+              />
+              <small>
+                ₹{p.budget - cart.total} left of your ₹{p.budget} saved budget
+              </small>
+            </div>
+          )}
+          <small className="arrival">
+            <Bike /> Estimated delivery · {cart.eta_minutes} min
+          </small>
           <Button
             className="primary"
             disabled={busy}
@@ -523,7 +641,10 @@ function App() {
         </>
       ) : (
         <>
-          <p>Your cart is empty.</p>
+          <div className="empty">
+            <ShoppingBag />
+            <p>Your cart is empty.</p>
+          </div>
           <Button className="soft" onClick={() => nav("Explore")}>
             Explore restaurants
           </Button>
@@ -553,7 +674,9 @@ function App() {
         placeholder={
           active
             ? "Listening…"
-            : "Tell me what you’re craving, your budget, or any dietary needs…"
+            : home
+              ? "Try “Something spicy under ₹300, no peanuts”"
+              : "Ask for a dish or change your order…"
         }
         value={value}
         onChange={(e) => type(e.target.value)}
@@ -675,11 +798,25 @@ function App() {
       </div>
       {home ? (
         <motion.main key="welcome" {...rise} className="home">
-          <img className="mascot" alt="" src="/genie.svg" />
+          <WelcomeArt />
           <h1>
-            What are you <em>craving?</em>
+            What are you{" "}
+            <em>
+              craving?
+              <svg aria-hidden="true" viewBox="0 0 215 14" fill="none">
+                <path
+                  d="M4 10Q90 -1 211 6Q130 4 70 12"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </em>
           </h1>
-          <p>I’ll find the right meal for your taste, budget and diet.</p>
+          <p>
+            Tell me your taste, budget and diet. I’ll find a match in {p.city}.
+          </p>
           {composer}
           <div className="ideas">
             <Button
@@ -910,7 +1047,15 @@ function App() {
                     />
                   ))
                 ) : (
-                  <p>Your orders will appear here.</p>
+                  <div className="empty orders-empty">
+                    <WelcomeArt />
+                    <h2>Nothing cooking yet</h2>
+                    <p>Track your deliveries and revisit past meals here.</p>
+                    <Button className="soft" onClick={() => nav("Ask Genie")}>
+                      <Sparkles />
+                      Ask Genie
+                    </Button>
+                  </div>
                 )}
               </>
             ) : menu ? (
@@ -919,6 +1064,10 @@ function App() {
                   All restaurants
                 </Button>
                 <h2>{menu.name}</h2>
+                <div className="menu-info">
+                  <Star />
+                  {menu.rating} · {menu.cuisine} · {menu.dishes.length} dishes
+                </div>
                 {menu.dishes.map((d) => dish(d))}
               </>
             ) : (
@@ -928,39 +1077,101 @@ function App() {
                   <Search />
                   <input
                     value={query}
+                    aria-label="Search restaurants and dishes"
+                    maxLength={100}
                     placeholder="Search dishes, cuisines or restaurants"
                     onChange={(e) => search(e.target.value)}
                   />
+                  {query && (
+                    <Button
+                      aria-label="Clear search"
+                      onClick={() => search("")}
+                    >
+                      <X />
+                    </Button>
+                  )}
                 </label>
-                {rs?.map((r) => (
-                  <Button
-                    className="restaurant"
-                    key={r.id}
-                    onClick={() =>
-                      action(async () =>
-                        show({
-                          ...r,
-                          ...(await tool("get_menu", { restaurant_id: r.id })),
-                        }),
-                      )
-                    }
+                <div className="explore-tools">
+                  <select
+                    aria-label="Cuisine"
+                    value={category}
+                    onChange={(e) => filterCuisine(e.target.value)}
                   >
-                    <Utensils />
-                    <div>
-                      <b>{r.name}</b>
-                      <small>
-                        {r.cuisine} · From ₹{r.min_price}
-                      </small>
-                    </div>
-                    <Star />
-                    {r.rating}
-                    <Clock3 />
-                    {r.eta_minutes} min
-                    <ChevronRight />
-                  </Button>
-                ))}
-                {rs?.length === 0 && (
-                  <p>No matches for your current preferences.</p>
+                    <option value="">All cuisines</option>
+                    {Object.keys(cuisines).map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Sort restaurants"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="rating">Top rated</option>
+                    <option value="eta">Fastest first</option>
+                    <option value="price">Lowest price</option>
+                  </select>
+                </div>
+                {venues?.map((r) => {
+                  const [CuisineIcon, tint] = cuisines[r.cuisine] || [
+                    Utensils,
+                    "mint",
+                  ];
+                  return (
+                    <Button
+                      className="restaurant"
+                      key={r.id}
+                      onClick={() =>
+                        action(async () =>
+                          show({
+                            ...r,
+                            ...(await tool("get_menu", {
+                              restaurant_id: r.id,
+                              query: query.trim(),
+                            })),
+                          }),
+                        )
+                      }
+                    >
+                      <span className={"venue-icon " + tint}>
+                        <CuisineIcon />
+                      </span>
+                      <div>
+                        <b>{r.name}</b>
+                        <small>
+                          {r.cuisine} · From ₹{r.min_price}
+                        </small>
+                      </div>
+                      <span className="venue-stats">
+                        <span>
+                          <Star />
+                          {r.rating}
+                        </span>
+                        <span>
+                          <Clock3 />
+                          {r.eta_minutes} min
+                        </span>
+                      </span>
+                      <ChevronRight />
+                    </Button>
+                  );
+                })}
+                {venues?.length === 0 && (
+                  <div className="empty">
+                    <Search />
+                    <p>No matching restaurants in {p.city}.</p>
+                    {(category || query) && (
+                      <Button
+                        className="soft"
+                        onClick={() => {
+                          filterCuisine("");
+                          search("");
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    )}
+                  </div>
                 )}
               </>
             )}
