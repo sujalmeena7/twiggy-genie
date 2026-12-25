@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund && mkdir /storage && chown node:node /storage /app
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force && mkdir /storage && chown node:node /storage /app
 COPY --chown=node:node src/ src/
 COPY --chown=node:node public/ public/
 COPY --chown=node:node *.js ./
