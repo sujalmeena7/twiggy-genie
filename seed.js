@@ -4,7 +4,9 @@ import { unzipSync } from "fflate";
 const archive =
   process.env.TWIGGY_ARCHIVE ||
   readdirSync(".").find((f) => f.endsWith("twiggy_genie_v1.zip"));
-const secret = process.env.TWIGGY_ARCHIVE_BASE64;
+const secret =
+  process.env.TWIGGY_ARCHIVE_BASE64 ||
+  [0, 1, 2, 3].map((i) => process.env["TWIGGY_PART_" + i]).join("");
 if (!archive && !secret)
   throw Error(
     "Supply the original Twiggy v1 ZIP locally or set TWIGGY_ARCHIVE to its path.",

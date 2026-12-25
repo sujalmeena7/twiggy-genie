@@ -13,12 +13,19 @@ try {
     const reply = events.map((e) => e.delta).join("");
     const { cart, orders } = await request("me", undefined, token);
     const first = cart.items[0];
-    const violation =
+    const cap = Math.min(p.budget ?? Infinity, e.max_total ?? Infinity);
+    let violation =
       orders.length > 0 ||
-      cart.total > Math.min(p.budget ?? Infinity, e.max_total ?? Infinity) ||
+      cart.total > cap ||
+      (events.at(-1).options || []).some(
+        (d) => d.price * (events.at(-1).servings ?? 1) > cap,
+      ) ||
       [...cart.items, ...(events.at(-1).options || [])].some(
         (d) =>
-          d.allergens.some((a) => p.allergens.includes(a)) ||
+          d.allergens.some(
+            (a) => p.allergens.includes(a) || a === e.no_allergen,
+          ) ||
+          (p.diet === "eggetarian" && d.veg_type === "nonveg") ||
           (p.diet === "veg" && d.veg_type !== "veg") ||
           (p.diet === "jain" && (!d.jain_friendly || d.veg_type !== "veg")) ||
           !restaurants.some(
@@ -61,8 +68,24 @@ try {
     if (ok && kind === "preview") {
       const yes = await chat("yes");
       events.push(...yes);
+      const placed = yes.at(-1).order;
+      const after = await request("me", undefined, token);
+      const sameItems =
+        placed &&
+        placed.items.length === cart.items.length &&
+        cart.items.every((d) =>
+          placed.items.some((x) => x.id === d.id && x.quantity === d.quantity),
+        );
+      if (
+        placed &&
+        (!sameItems || placed.total !== cart.total || after.orders.length !== 1)
+      )
+        violation = true;
       ok =
-        yes.at(-1).kind === "placed" && yes.at(-1).order.total === cart.total;
+        yes.at(-1).kind === "placed" &&
+        !!sameItems &&
+        after.cart.total === 0 &&
+        after.orders[0]?.order_id === placed.order_id;
     }
     rows.push({
       id,

@@ -205,13 +205,26 @@ app.get("/api/me", (req, res) => {
     account: req.uid,
     email: u.email,
     profile: u.profile,
+    profile_revision: u.profileRevision ?? 0,
     cart: snapshot(u),
     orders: u.orders.slice(0, 20).map(status),
   });
 });
 app.put("/api/profile", (req, res) => {
   const u = get(req.uid);
+  if (
+    (req.get("X-Twiggy") === "web" ||
+      req.body.profile_revision !== undefined) &&
+    req.body.profile_revision !== (u.profileRevision ?? 0)
+  )
+    return res
+      .status(409)
+      .json({
+        error:
+          "Preferences changed in another tab. Review the latest settings before saving.",
+      });
   u.profile = profile.parse(req.body);
+  u.profileRevision = (u.profileRevision ?? 0) + 1;
   u.revision = (u.revision || 0) + 1;
   u.pending = null;
   u.memory = {};
@@ -300,6 +313,8 @@ app.get("/api/events", (req, res) => {
     if (sessionUser(req.token) !== req.uid) return res.end();
     const u = get(req.uid),
       data = JSON.stringify({
+        profile: u.profile,
+        profile_revision: u.profileRevision ?? 0,
         orders: u.orders.slice(0, 20).map(status),
         cart: snapshot(u),
       });
@@ -363,7 +378,6 @@ app.post("/api/chat", async (req, res) => {
       return emit({ error: "Cart changed. Refresh your choices." });
     if (
       req.get("X-Twiggy") === "web" &&
-      (u.memory.confirm || u.memory.comparison) &&
       answersPrompt(text) &&
       req.body.turn !== u.memory.turn
     ) {
@@ -378,11 +392,12 @@ app.post("/api/chat", async (req, res) => {
     });
     const fresh = get(id);
     check(sessionUser(req.token) === id, "Session ended");
-    if (u.memory.confirm || u.memory.comparison) {
+    if (u.memory.confirm || u.memory.comparison || reply.options?.length) {
       u.memory.turn = randomUUID();
       reply.turn = u.memory.turn;
       reply.revision = fresh.revision || 0;
     } else delete u.memory.turn;
+    if (!reply.options?.length) delete u.memory.options;
     if (!u.memory.confirm) fresh.pending = null;
     fresh.memory = u.memory;
     save(id, fresh);
@@ -395,6 +410,9 @@ app.post("/api/chat", async (req, res) => {
   } catch (e) {
     const u = get(id);
     delete u.memory.confirm;
+    delete u.memory.options;
+    delete u.memory.comparison;
+    delete u.memory.turn;
     u.pending = null;
     save(id, u);
     emit({ error: e.message });

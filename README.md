@@ -78,6 +78,14 @@ npm run audit:catalogue
 
 The default tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
 
+### Day 5 verification, 25 December 2026
+
+All 56 automated tests passed, including 20 [audit regressions](tests/audit.test.js). Chrome checks two tabs editing preferences and selecting different lists, plus keyboard checkout and the five-stage simulator. Local TLS, Docker replacement, 11 Inspector tools and 19,742 catalogue checks passed.
+
+The offline run completed 36/40 tasks with zero detected violations, 6.6 mean calls, 49.625 ms mean local latency and $0 model charges. The 40 profile combinations contain 13 distinct request texts. The grader now checks suggested totals, explicit allergen exclusions, eggetarian restrictions and whether the placed lines match the approved cart. The four unavailable-menu misses remain listed below. A separate live Bedrock smoke test reached a preview using two model requests and 999 reported tokens. No live-model success rate is inferred from those two prompts.
+
+Try “show two dosas”, “show more options”, “first”, then “remove one dosa”. A request for two distinct dishes asks which to add first. Add them in separate turns. Saved profile restrictions remain the most reliable way to specify constraints. A browser profile write includes the `profile_revision` returned by `GET /api/me`. Stale writes return HTTP 409.
+
 ### Day 4 local verification, 24 December 2026
 
 The build, 36 regression tests, mobile Chrome checkout, all 11 Inspector tools and 19,742 catalogue checks passed. The offline evaluation passed 36/40 tasks with zero detected constraint violations, 6.6 mean tool calls, 28.1 ms mean local latency and $0 model charges. See the four catalogue misses below.
@@ -133,7 +141,7 @@ The four misses are intents 15 and 29 (chicken biryani in Delhi and Pune) and 20
 
 ## Deployment
 
-Use a single persistent Node service. Build with `npm ci && npm run build`, inject the original ZIP privately as a mounted file with `TWIGGY_ARCHIVE`, then start with `npm run seed && npm start`. Alternatively set a private `TWIGGY_ARCHIVE_BASE64` variable if the host supports its size. Keep dataset files outside public. Set `DB_PATH` to a writable persistent disk. Preserve Host, HTTPS, bearer headers and unbuffered streams in the proxy. The Dockerfile expects writable /storage and a runtime dataset secret. Configure the readiness probe at `GET /healthz`. It checks SQLite after the catalogue loads. Keep the proxy idle timeout above the two-second SSE heartbeat and disable streaming buffers. Local Docker replacement passed on 24 December 2026 with a read-only ZIP mount, a persistent volume and two isolated MCP users. Public hosting remains unverified. Do not deploy to ephemeral multi-instance functions with this storage design.
+Use a single persistent Node service. Build with `npm ci && npm run build`, inject the original ZIP privately as a mounted file with `TWIGGY_ARCHIVE`, then start with `npm run seed && npm start`. Alternatively set a private `TWIGGY_ARCHIVE_BASE64` variable if the host supports its size. Keep dataset files outside public. Set `DB_PATH` to a writable persistent disk. Preserve Host, HTTPS, bearer headers and unbuffered streams in the proxy. The Dockerfile expects writable /storage and a runtime dataset secret. Configure the readiness probe at `GET /healthz`. It checks SQLite after the catalogue loads. Keep the proxy idle timeout above the two-second SSE heartbeat and disable streaming buffers. Local Docker replacement passed on 24 December 2026 with a read-only ZIP mount, a persistent volume and two isolated MCP users. For a host with per-variable size limits, split the base64 ZIP in order across private service variables `TWIGGY_PART_0` through `TWIGGY_PART_3`. The Docker entrypoint handles a root-owned volume by dropping privileges before loading the catalogue. Set `BEDROCK_DAILY_CALLS=0` for a deterministic demo. Verify a deployed instance with `node tests/remote.js https://your-host.example`. This places and cancels simulated orders in disposable accounts. Do not deploy to ephemeral multi-instance functions with this storage design.
 
 ## AI usage log
 
@@ -146,3 +154,5 @@ Use a single persistent Node service. Build with `npm ci && npm run build`, inje
 Codex also helped audit the ordering flow, implement cart comparisons and time-based suggestions, and test stale tabs and catalogue rules. The Day 3 regression runs used the offline planner.
 
 24 December 2026 — Codex assisted with the accessible tracker, speech recovery, connectivity handling, Docker packaging and local browser, persistence and TLS testing. Speech events were simulated. No live model or hosting resources were used.
+
+25 December 2026 — Codex assisted with the review reproductions, profile concurrency, selection and quantity handling, language rules, stricter grading, Railway setup and live smoke test. The local checks used disposable accounts.

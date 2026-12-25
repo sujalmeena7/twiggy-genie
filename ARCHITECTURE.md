@@ -55,3 +55,9 @@ The container receives the ZIP at runtime, verifies its checksum and extracts th
 ## Trade-offs
 
 The embedded database and fixed catalogue make local evaluation reproducible. Large order histories increase write cost. Multi-replica deployment would require normalized tables, transactional locks, shared rate limits and distributed event delivery. Guest provisioning is public for the test contract. A production rollout needs data retention controls and stronger abuse prevention. Bedrock helps interpret language while profile enforcement and approval state remain local.
+
+## Concurrent profiles and choices
+
+Profiles carry their own revision. Browser updates compare the version seen by the editor with the stored version before replacing any fields. The event stream carries profile changes alongside the cart. A new profile clears obsolete chat choices. Every current list, swap and checkout prompt gets a new identifier. The browser sends it back with an ordinal or approval, preventing a reply from one tab from acting on a different tab’s list.
+
+Ranking by price or time uses each venue’s minimum as a lower bound. The agent can stop fetching menus once three distinct dishes beat the next venue’s lower bound. A follow-up page excludes previously displayed IDs and preserves the serving count.

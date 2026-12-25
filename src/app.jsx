@@ -303,9 +303,22 @@ function App() {
             (data) => {
               if (!controller.signal.aborted) {
                 disconnect(false);
-                setMe((old) =>
-                  old.account === me.account ? { ...old, ...data } : old,
-                );
+                setMe((old) => {
+                  if (
+                    old.account !== me.account ||
+                    old.profile_revision > data.profile_revision ||
+                    old.cart.revision > data.cart.revision
+                  )
+                    return old;
+                  return {
+                    ...old,
+                    ...data,
+                    profile:
+                      old.profile_revision === data.profile_revision
+                        ? old.profile
+                        : data.profile,
+                  };
+                });
               }
             },
             heartbeat,
@@ -330,6 +343,10 @@ function App() {
       controller.abort();
     };
   }, [me?.account]);
+  effect(() => {
+    chat([]);
+    show(null);
+  }, [me?.profile_revision]);
   effect(() => {
     if (panel) dialog.current?.showModal();
     else dialog.current?.close();
@@ -1288,6 +1305,7 @@ function App() {
             </form>
           ) : (
             <form
+              key={me.profile_revision}
               onSubmit={(e) => {
                 e.preventDefault();
                 const data = new FormData(e.currentTarget);
@@ -1296,11 +1314,15 @@ function App() {
                     "profile",
                     {
                       ...Object.fromEntries(data),
+                      profile_revision: me.profile_revision,
                       budget: Number(data.get("budget")) || null,
                       allergens: data.getAll("allergens"),
                     },
                     "PUT",
-                  );
+                  ).catch(async (error) => {
+                    if (error.status === 409) await load();
+                    throw error;
+                  });
                   await load();
                   show(null);
                   chat([]);

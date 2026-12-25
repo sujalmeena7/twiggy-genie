@@ -14,6 +14,7 @@ export function normalize(text) {
   return text
     .toLowerCase()
     .trim()
+    .replaceAll("’", "'")
     .replace(/[.!?]+$/, "")
     .replace(/(\d),(\d{3})/g, "$1$2")
     .replace(/\bbiryanis\b/g, "biryani")
@@ -42,6 +43,9 @@ export function normalize(text) {
 }
 export function quantityOf(t) {
   const found = t
+    .replace(ratingPattern, "")
+    .replace(budgetPattern, "")
+    .replace(amountPattern, "")
     .replace(
       /\d(?:\.\d)?\+?\s*(stars?|rated)|(?:under|below|within|budget|₹|rs\.?)\s*\d+/g,
       "",
@@ -51,9 +55,12 @@ export function quantityOf(t) {
     )?.[1];
   return Number(names[found] || found) || undefined;
 }
+export const ratingPattern =
+  /\b(?:rated|rating(?: of)?|at least)\s*(\d(?:\.\d)?)\+?(?:\s*stars?)?(?!\d|\s*(?:min|rupees))|\b(\d(?:\.\d)?)\+?\s*(?:stars?|rated)\b/;
 const budgetPattern =
-  /(?:under|below|within|budget(?: (?:of|is|to|ab|hai|now))?|up to|maximum|max|less than|₹|rs\.?)\s*₹?\s*(\d+)(?!\d|\s*min)/;
-const amountPattern = /(\d+)\s*(?:rupees|rupaye|rs|ke andar|se kam)/;
+  /(?:under|below|within|budget(?: (?:of|is|to|ab|hai|now))?|up to|maximum|max|less than|at most|(?:don't |do not )?spend more than|no more than|limit(?: is| of)?|not above|₹|rs\.?)\s*₹?\s*(\d+)(?!\d|\s*min)/;
+const amountPattern =
+  /(\d+)\s*(?:rupees|rupaye|rs|ke andar|se kam|max(?:imum)?\b|or less|at most)/;
 export function budgetOnly(t) {
   const rest = t.replace(budgetPattern, "").replace(amountPattern, "");
   return (
@@ -94,13 +101,18 @@ export function allergenKey(name) {
 }
 export function constraints(t, prior = {}, plan = {}) {
   const result = { ...prior };
-  const budget = t.match(budgetPattern) || t.match(amountPattern);
-  if (budget)
-    result.budget = Math.max(
+  const amounts = [
+    ...t.matchAll(new RegExp(budgetPattern.source, "g")),
+    ...t.matchAll(new RegExp(amountPattern.source, "g")),
+  ];
+  const limits = amounts.map((m) =>
+    Math.max(
       0,
-      Number(budget[1]) -
-        (/under|below|less than|se kam/.test(budget[0]) ? 1 : 0),
-    );
+      Number(m[1]) - (/under|below|less than|se kam/.test(m[0]) ? 1 : 0),
+    ),
+  );
+  const budget = limits.length ? Math.min(...limits) : undefined;
+  if (budget !== undefined) result.budget = budget;
   else if (plan.budget)
     result.budget = Math.min(plan.budget, result.budget ?? Infinity);
   const eta = t.match(/(\d+)\s*min/);
@@ -108,6 +120,7 @@ export function constraints(t, prior = {}, plan = {}) {
   else if (plan.minutes)
     result.max_eta = Math.min(plan.minutes, result.max_eta ?? Infinity);
   const diets = [prior.diet, plan.diet];
+  if (/\begg[ -]?etarian\b/.test(t)) diets.push("eggetarian");
   if (/\bjain\b/.test(t)) diets.push("jain");
   if (
     /\bveg(etarian)?\b|no meat|no chicken|meat[- ]free|no non[- ]?veg|non[- ]?veg nahi/.test(
@@ -126,10 +139,12 @@ export function constraints(t, prior = {}, plan = {}) {
     const before = t.slice(Math.max(0, m.index - 46), m.index),
       after = t.slice(m.index + m[0].length, m.index + m[0].length + 20);
     if (
-      /without|allerg|avoid|\bno\b|exclude|bina|don't want|cannot eat/.test(
+      /without|allerg|avoid|\bno\b|exclude|bina|don't want|(?:can't|cannot|can not|don't|do not|mustn't|must not)\s+(?:eat|have|tolerate|consume)|intoleran|sensitive to/.test(
         before,
       ) ||
-      /^[ -]*(?:free|mat|nahi|nahin|allerg|se allergy|ke bina)/.test(after)
+      /^[ -]*(?:free|mat|nahi|nahin|intoleran|allerg|se allergy|ke bina)/.test(
+        after,
+      )
     )
       exclude.add(m[0]);
   }

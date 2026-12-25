@@ -456,7 +456,11 @@ export function run(u, name, a) {
             allowed(d, p) &&
             allowed(d, a) &&
             d.price <=
-              Math.min(p.budget ?? Infinity, a.max_price ?? Infinity) &&
+              Math.min(
+                p.budget ?? Infinity,
+                u.memory?.rules?.budget ?? Infinity,
+                a.max_price ?? Infinity,
+              ) &&
             !(
               d.prep_minutes + t > a.max_eta ||
               d.spice_level < a.min_spice ||

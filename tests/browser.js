@@ -7,9 +7,10 @@ const server = await start();
 let browser;
 try {
   browser = await chromium.launch({ channel: "chrome" });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1360, height: 860 },
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -138,6 +139,51 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log("Browser checkout and cancellation passed");
+  const second = await page.context().newPage();
+  second.setDefaultTimeout(8000);
+  await second.goto(server.url);
+  await page.locator("nav").getByText("Ask Genie").click();
+  await second.locator(".prefs").click();
+  await page.locator(".prefs").click();
+  await page.locator('input[value="dairy"]').check();
+  await page.getByText("Save preferences").click();
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await second.waitForFunction(
+    () => document.querySelector('dialog input[value="dairy"]')?.checked,
+  );
+  await second.locator('input[name="address"]').fill("Sample address");
+  await second.getByText("Save preferences").click();
+  await second.locator("dialog").waitFor({ state: "hidden" });
+  await page.waitForFunction(async () => {
+    const { profile } = await (
+      await fetch("/api/me", { headers: { "X-Twiggy": "web" } })
+    ).json();
+    return (
+      profile.address === "Sample address" &&
+      profile.allergens.includes("dairy")
+    );
+  });
+  await page.locator(".prefs").click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('dialog input[name="address"]')?.value ===
+      "Sample address",
+  );
+  await page.keyboard.press("Escape");
+  async function ask(tab, text) {
+    const box = tab.locator("textarea");
+    await box.fill(text);
+    const response = tab.waitForResponse("**/api/chat");
+    await box.press("Enter");
+    return JSON.parse(
+      (await (await response).text()).trim().split("\n").at(-1),
+    );
+  }
+  assert.ok((await ask(page, "show dosa")).turn);
+  assert.ok((await ask(second, "show idli")).turn);
+  assert.match((await ask(page, "first")).error, /another tab/);
+  assert.equal((await ask(second, "first")).kind, "preview");
+  console.log("Cross-tab profile and recommendation isolation passed");
 } finally {
   await browser?.close();
   server.stop();

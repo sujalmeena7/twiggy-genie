@@ -8,6 +8,7 @@
 !language.js
 !mealtime.js
 !seed.js
+!boot.js
 !src/app.jsx
 !src/style.css
 !src/comparison.jsx
