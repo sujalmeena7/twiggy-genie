@@ -19,7 +19,7 @@ async function invoke(name, args = {}) {
         name,
         ...Object.entries(args).flatMap(([key, v]) => [
           "--tool-arg",
-          key + "=" + v,
+          key + "=" + (typeof v === "object" ? JSON.stringify(v) : v),
         ]),
       ]
     : ["--method", "tools/list"];
@@ -63,6 +63,14 @@ try {
     { mode: 0o600 },
   );
   const { tools } = await invoke();
+  const meal = await invoke("plan_meal", {
+    lines: [
+      { query: "dosa", quantity: 1 },
+      { query: "rasmalai", quantity: 1 },
+    ],
+  });
+  assert.equal(meal.items.length, 2);
+  assert.equal((await invoke("view_cart")).total, 0);
   const picks = await invoke("suggest_now");
   assert.ok(
     picks.choices.length &&

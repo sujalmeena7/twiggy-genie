@@ -12,6 +12,7 @@
     "test:bedrock": "node --env-file-if-exists=.env tests/live.js",
     "dev": "npm run build && npm start",
     "eval": "node eval.js",
+    "eval:adversarial": "node tests/adversarial.js",
     "seed": "node seed.js",
     "browser": "node tests/browser.js",
     "journey": "node tests/journey.js",

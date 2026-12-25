@@ -22,7 +22,7 @@ Use the [test token instructions](README.md) with Bengaluru, veg, peanut exclusi
 | --- | --- | --- |
 | Account isolation | A second tab could answer a newer prompt using an older selection | A two-tab test rejects an old Hinglish choice and an old yes, then accepts the current approval |
 | Commerce | A quicker dish could leave the overall ETA unchanged | A two-line cart test excludes misleading speed claims |
-| MCP | A tool can appear in discovery yet fail at checkout | [Inspector trace](inspector-trace.json) records real calls through cancellation for all 11 tools |
+| MCP | A tool can appear in discovery yet fail at checkout | [Inspector trace](inspector-trace.json) records real calls through cancellation for all 12 tools |
 | Agent | A restaurant match could obscure a missing requested dish. A fee question could trigger cancellation | [Decision tests](tests/decisions.test.js) verify an unchanged cart and an active order |
 | Guardrails | A direct client can skip conversational guidance | [Catalogue audit](tests/catalogue-audit.js) checks additions and verifies rejected attempts leave the cart empty |
 | Evaluation | A fallback suggestion could inflate the completion rate | 36 of 40 offline tasks passed. Missing chicken biryani in Delhi and Pune and desserts in Mumbai and Hyderabad count as four failures |

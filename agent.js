@@ -1,3 +1,4 @@
+import { parseMeal } from "./meal.js";
 import { restaurants, allowed } from "./commerce.js";
 import {
   constraints,
@@ -28,12 +29,14 @@ const selection =
   /^(?:(?:use swap|choose|the|use|pick|add) )?(first|second|third|1|2|3)(?: one)?$/;
 export function answersPrompt(input) {
   const t = normalize(input);
-  return approval.test(t) || selection.test(t);
+  return approval.test(t) || selection.test(t) || t === "add meal";
 }
 export async function respond(input, u, call, planner = async () => ({})) {
   const t = normalize(input);
   const m = u.memory,
     p = u.profile;
+  const priorMeal = m.meal;
+  delete m.meal;
   const pending = m.confirm;
   const comparison = m.comparison;
   delete m.comparison;
@@ -163,7 +166,16 @@ export async function respond(input, u, call, planner = async () => ({})) {
     };
     return answer(
       r.items
-        .map((d) => d.quantity + " × " + d.name + " from " + d.restaurant_name)
+        .map(
+          (d) =>
+            d.quantity +
+            " × " +
+            d.name +
+            " from " +
+            d.restaurant_name +
+            " · ₹" +
+            d.price * d.quantity,
+        )
         .join("\n") +
         "\n₹" +
         r.total +
@@ -220,7 +232,13 @@ export async function respond(input, u, call, planner = async () => ({})) {
     /^(remove|delete|make (it|that)|change quantity|double it|just one|two kar do|first|second|third|my usual|reorder|same again|isko|ise)\b/.test(
       t,
     );
-  const plan = editing || choose ? {} : await planner(input, m.query);
+  const resume = priorMeal && (budgetEdit || t === "add meal");
+  if (t === "add meal" && !priorMeal)
+    return ask("Which dishes would you like in a fresh meal?");
+  if (resume && priorMeal.revision !== cart.revision)
+    return ask("Your cart changed. Which dishes should I check again?");
+  const meal = resume ? priorMeal : parseMeal(t, names);
+  const plan = editing || choose || meal ? {} : await planner(input, m.query);
   if (choose && !m.options?.length)
     return ask("Which dish would you like? Please request a fresh list.");
   const rules = constraints(t, m.rules, plan);
@@ -232,7 +250,7 @@ export async function respond(input, u, call, planner = async () => ({})) {
   m.rules = rules;
   const max = Math.min(rules.budget ?? Infinity, p.budget ?? Infinity);
   let budgetMessage = "";
-  if (budgetEdit) {
+  if (budgetEdit && !meal) {
     budgetMessage =
       rules.budget > max
         ? m.hindi
@@ -306,20 +324,88 @@ export async function respond(input, u, call, planner = async () => ({})) {
       "I’ve saved that exclusion for this chat. What would you like to eat?",
     );
   }
+  const conflicts = cart.items.filter((d) => !allowed(d, rules));
+  if (conflicts.length && !/^(?:remove|delete|swap|replace)\b/.test(t)) {
+    delete m.options;
+    return ask(
+      "Your new dietary limits conflict with " +
+        conflicts.map((d) => d.name).join(", ") +
+        ". Checkout is blocked. Which item should I remove or replace?",
+    );
+  }
   const qty = quantityOf(t);
   let quantity =
     qty || ((budgetEdit || more) && m.servings) || plan.servings || 1;
   if (!more) m.seen = [];
-  if (/^(order|add|get me)\b/.test(t) && !/instead of|swap|replace/.test(t)) {
-    const foods = positive
-      .split(/\s+(?:and|aur|plus)\s+|[,;&+]/)
-      .filter((part) =>
-        /\b(?:dosa|paneer|chicken|idli|biryani|rice|noodles|dal|roll|vada|salad|brownie|paratha|pav|rasmalai|chaat|khichdi|prawn|mutton|puri|upma|custard|bhature)\b/.test(
-          part,
-        ),
+  const addMeal = async (items) => {
+    const [first, ...additional_items] = items.map((d) => ({
+      dish_id: d.id,
+      quantity: d.quantity,
+    }));
+    await call("add_to_cart", {
+      ...first,
+      additional_items,
+      expected_revision: cart.revision,
+      budget: rules.budget,
+      diet: rules.diet,
+      allergens: rules.allergens,
+    });
+    return preview();
+  };
+  if (meal) {
+    delete m.query;
+    delete m.options;
+    delete m.servings;
+    delete m.minRating;
+    if (meal.question) return ask(meal.question);
+    if (cart.items.some((d) => !allowed(d, rules) || !matches(d, rules)))
+      return ask(
+        "Your current cart conflicts with those limits. Which item should I remove?",
       );
-    if (foods.length > 1)
-      return ask("Let’s add one dish at a time. Which would you like first?");
+    const r = await call("plan_meal", {
+      lines: meal.lines,
+      min_rating: meal.min_rating,
+      diet: rules.diet,
+      allergens: rules.allergens,
+      budget: rules.budget,
+      max_eta: rules.max_eta,
+    });
+    if (r.missing.length)
+      return answer(
+        "I couldn’t match " +
+          r.missing.join(", ") +
+          " within your preferences. Nothing added. Which dishes should I try together?",
+        "alternative",
+      );
+    const summary =
+      r.items
+        .map((d) => d.quantity + " × " + d.name + " · ₹" + d.price * d.quantity)
+        .join("\n") +
+      "\n₹" +
+      r.total +
+      " total" +
+      (cart.total ? " including your cart" : "") +
+      " · " +
+      r.eta_minutes +
+      " min.";
+    if (!r.affordable || budgetEdit || (meal.browse && t !== "add meal")) {
+      m.meal = { ...meal, revision: cart.revision };
+      if (!r.affordable)
+        return answer(
+          summary +
+            "\nThe lowest total is ₹" +
+            (r.total - max) +
+            " above your ₹" +
+            max +
+            " limit. Nothing added. Would you like fewer portions or a different budget?",
+          "budget",
+        );
+      return answer(
+        summary + "\nNothing added yet. Add this meal to your cart?",
+        "meal",
+      );
+    }
+    return addMeal(r.items);
   }
   const add = async (d, n, replace_id, mode = "add") => {
     if (!matches(d, rules) || !allowed(d, rules))
@@ -341,12 +427,22 @@ export async function respond(input, u, call, planner = async () => ({})) {
   const targetPhrase = t.includes("instead of")
     ? t.split("instead of").at(-1)
     : t.split(/ for | with | ki jagah /)[0];
-  const targets = cart.items.filter((d) =>
-    d.name
+  const targetWords =
+    targetPhrase
+      .replace(/\b(dosa|idli|brownie|roll|vada|paratha)s\b/g, "$1")
+      .match(/[a-z]+/g) || [];
+  const scored = cart.items.map((item) => ({
+    item,
+    score: item.name
       .toLowerCase()
+      .split(" (")[0]
       .split(" ")
-      .some((w) => w.length > 2 && targetPhrase.split(/\s+/).includes(w)),
-  );
+      .filter((w) => w.length > 2 && targetWords.includes(w)).length,
+  }));
+  const best = Math.max(0, ...scored.map((x) => x.score));
+  const targets = scored
+    .filter((x) => best && x.score === best)
+    .map((x) => x.item);
   const target =
     targets.length === 1
       ? targets[0]
@@ -429,12 +525,19 @@ export async function respond(input, u, call, planner = async () => ({})) {
       : answer("Removed " + target.name + ". Your cart is empty.", "empty");
   }
   if (
-    /^(make (it|that)|change quantity|double it|just one|two kar do|(?:isko|ise|ab) (?:two|teen|ek|\d+))/.test(
+    /^(make |set |change quantity|double |just one|two kar do|(?:isko|ise|ab) (?:two|teen|ek|\d+))/.test(
       t,
     ) &&
     !t.includes("spicy")
   ) {
-    if (!target || (!qty && !t.includes("double")))
+    if (
+      !target ||
+      (!targets.length &&
+        !/^(make (it|that)|change quantity|double it|just one|two kar do|isko|ise|ab )/.test(
+          t,
+        )) ||
+      (!qty && !t.includes("double"))
+    )
       return ask("Which dish and quantity would you like?");
     return add(
       target,
@@ -454,10 +557,7 @@ export async function respond(input, u, call, planner = async () => ({})) {
     if (!o) return ask("No previous order yet. Which dish sounds good?");
     if (last)
       return ask("You have items in your cart. Clear it before reordering?");
-    if (o.items.length !== 1)
-      return ask(
-        "Your last order had several dishes. Which would you like again?",
-      );
+    if (o.items.length > 1) return addMeal(o.items);
     return add(o.items[0], o.items[0].quantity);
   }
   if (

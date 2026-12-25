@@ -90,8 +90,10 @@ test("Unsupported lists and compound requests never select an unrelated dish", a
   await chat("show dosa");
   await chat("show me sushi");
   assert.equal((await chat("first")).kind, "clarify");
-  assert.equal((await chat("order a dosa and paneer")).kind, "clarify");
+  assert.equal((await chat("order a dosa and sushi")).kind, "clarify");
   assert.equal((await me()).cart.total, 0);
+  assert.equal((await chat("order a dosa and paneer")).kind, "preview");
+  assert.equal((await me()).cart.items.length, 2);
 });
 test("Show more pages do not repeat IDs and retain requested servings", async () => {
   const { chat, me } = await guest();

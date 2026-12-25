@@ -217,12 +217,10 @@ app.put("/api/profile", (req, res) => {
       req.body.profile_revision !== undefined) &&
     req.body.profile_revision !== (u.profileRevision ?? 0)
   )
-    return res
-      .status(409)
-      .json({
-        error:
-          "Preferences changed in another tab. Review the latest settings before saving.",
-      });
+    return res.status(409).json({
+      error:
+        "Preferences changed in another tab. Review the latest settings before saving.",
+    });
   u.profile = profile.parse(req.body);
   u.profileRevision = (u.profileRevision ?? 0) + 1;
   u.revision = (u.revision || 0) + 1;
@@ -356,6 +354,7 @@ app.post("/api/chat", async (req, res) => {
       check(sessionUser(req.token) === id, "Session ended");
       if (
         (name === "add_to_cart" ||
+          name === "plan_meal" ||
           name === "compare_swaps" ||
           name === "preview_order" ||
           name === "search_restaurants") &&
@@ -392,7 +391,12 @@ app.post("/api/chat", async (req, res) => {
     });
     const fresh = get(id);
     check(sessionUser(req.token) === id, "Session ended");
-    if (u.memory.confirm || u.memory.comparison || reply.options?.length) {
+    if (
+      u.memory.confirm ||
+      u.memory.comparison ||
+      u.memory.meal ||
+      reply.options?.length
+    ) {
       u.memory.turn = randomUUID();
       reply.turn = u.memory.turn;
       reply.revision = fresh.revision || 0;
@@ -412,6 +416,7 @@ app.post("/api/chat", async (req, res) => {
     delete u.memory.confirm;
     delete u.memory.options;
     delete u.memory.comparison;
+    delete u.memory.meal;
     delete u.memory.turn;
     u.pending = null;
     save(id, u);

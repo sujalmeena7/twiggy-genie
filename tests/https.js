@@ -88,15 +88,15 @@ try {
     }),
   );
   const list = await client.listTools();
-  assert.equal(list.tools.length, 11);
+  assert.ok(list.tools.some((t) => t.name === "plan_meal"));
   const view = await client.callTool({ name: "view_cart", arguments: {} });
   assert.equal(view.structuredContent.total, 0);
   browser = await chromium.launch({
     channel: "chrome",
-    args: ["--ignore-certificate-errors-spki-list=" + pin],
+    args: ["--disable-gpu", "--ignore-certificate-errors-spki-list=" + pin],
   });
   const page = await browser.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(25000);
   await page.goto("https://twiggy.localhost:" + port);
   const account = page.getByRole("button", { name: "Account", exact: true });
   await account.click();

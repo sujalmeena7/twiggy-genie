@@ -141,6 +141,15 @@ const filters = {
 };
 const dish_id = str.regex(/^D\d{4}$/),
   order_id = str.min(1);
+const portion = num.int().min(1).max(99);
+const mealLine = z
+  .object({
+    query: str.trim().min(1).max(80),
+    quantity: portion,
+    min_spice: filters.min_spice,
+    max_spice: filters.max_spice,
+  })
+  .strict();
 export const tools = {
   search_restaurants: [
     "Open restaurants in your city with matching dishes. min_rating applies to restaurant, max_eta in minutes. Filters only tighten saved limits.",
@@ -152,14 +161,38 @@ export const tools = {
     { restaurant_id: str, ...filters },
     { dishes: z.array(dish) },
   ],
+  plan_meal: [
+    "Read-only. Find the cheapest eligible combination for 2–10 dish names and quantities, including existing cart in total. Never add if missing or over budget. Pass the returned IDs and revision to add_to_cart together.",
+    {
+      lines: z.array(mealLine).min(2).max(10),
+      diet: diet.optional(),
+      allergens: allergies.optional(),
+      budget: money.optional(),
+      max_eta: money.optional(),
+      min_rating: filters.min_rating,
+    },
+    {
+      items: z.array(line),
+      missing: z.array(str),
+      total: num.nullable(),
+      eta_minutes: num.nullable(),
+      revision: num,
+      affordable: bool,
+    },
+  ],
   add_to_cart: [
-    "Add quantity (default 1), or set absolute quantity with mode set. Zero removes. replace_id swaps a line atomically. Pass any additional dietary or budget constraints.",
+    "Add quantity (default 1), or set absolute quantity with mode set. Zero removes. replace_id swaps a line atomically. For a meal, send the first dish plus additional_items in add mode for one atomic update. Pass dietary and budget constraints.",
     {
       dish_id,
       expected_revision: num.int().nonnegative().optional(),
       quantity: num.int().min(0).max(99).default(1),
       mode: z.enum(["add", "set"]).default("add"),
       replace_id: dish_id.optional(),
+      additional_items: z
+        .array(z.object({ dish_id, quantity: portion }).strict())
+        .min(1)
+        .max(9)
+        .optional(),
       budget: money.optional(),
       diet: diet.optional(),
       allergens: allergies.optional(),
@@ -373,6 +406,88 @@ function compareSwaps(u, a) {
   };
 }
 export function run(u, name, a) {
+  if (name === "plan_meal") {
+    const current = snapshot(u);
+    const rules = u.memory?.rules || {};
+    const cap = Math.min(
+      u.profile.budget ?? Infinity,
+      rules.budget ?? Infinity,
+      a.budget ?? Infinity,
+    );
+    const eligible = (d) =>
+      allowed(d, a) &&
+      allowed(d, rules) &&
+      matches(d, rules) &&
+      !(d.eta_minutes > a.max_eta);
+    check(
+      current.items.every(eligible),
+      "Review existing cart restrictions first",
+    );
+    const missing = [],
+      items = [];
+    const venues = new Map(
+      restaurants
+        .filter((r) => r.city === u.profile.city && r.is_open)
+        .map((r) => [r.id, { name: r.name, travel: travel(r, u.profile) }]),
+    );
+    const pool = [];
+    for (const d of dishes) {
+      const venue = venues.get(d.restaurant_id);
+      if (!venue || d.rating < a.min_rating || !allowed(d, u.profile)) continue;
+      const item = {
+        ...d,
+        restaurant_name: venue.name,
+        eta_minutes: d.prep_minutes + venue.travel,
+      };
+      if (eligible(item)) pool.push(item);
+    }
+    pool.sort(
+      (x, y) =>
+        x.price - y.price ||
+        y.rating - x.rating ||
+        x.eta_minutes - y.eta_minutes,
+    );
+    const counts = { ...u.cart };
+    for (const part of a.lines) {
+      const query = " " + part.query.toLowerCase() + " ";
+      const picked = pool.find(
+        (d) =>
+          (" " + d.name.toLowerCase().split(" (")[0] + " ").includes(query) &&
+          !(d.spice_level < part.min_spice || d.spice_level > part.max_spice),
+      );
+      if (!picked) missing.push(part.query);
+      else {
+        counts[picked.id] = (counts[picked.id] || 0) + part.quantity;
+        check(counts[picked.id] <= 99, "Maximum quantity is 99");
+        items.push({ ...picked, quantity: part.quantity });
+      }
+    }
+    const revision = current.revision;
+    if (missing.length)
+      return {
+        missing,
+        items: [],
+        total: null,
+        eta_minutes: null,
+        affordable: false,
+        revision,
+      };
+    const total = items.reduce(
+      (sum, d) => sum + d.quantity * d.price,
+      current.total,
+    );
+    return {
+      missing,
+      items,
+      total,
+      revision,
+      affordable: total <= cap,
+      eta_minutes: Math.max(
+        current.eta_minutes,
+        ...items.map((d) => d.eta_minutes),
+      ),
+    };
+  }
   if (name === "suggest_now") {
     const period = mealPeriod();
     const base = (name) => name.split(" (")[0];
@@ -507,6 +622,18 @@ export function run(u, name, a) {
     check(n <= 99, "Maximum quantity is 99");
     if (n) next[a.dish_id] = n;
     else delete next[a.dish_id];
+    if (a.additional_items) {
+      check(
+        n > 0 && a.mode === "add" && !a.replace_id,
+        "A batch requires positive additions only",
+      );
+      for (const item of a.additional_items) {
+        check(byId.has(item.dish_id), "Unknown dish");
+        const count = (next[item.dish_id] || 0) + item.quantity;
+        check(count <= 99, "Maximum quantity is 99");
+        next[item.dish_id] = count;
+      }
+    }
     const result = snapshot({
       ...u,
       cart: next,

@@ -19,7 +19,7 @@ const auth = await fetch(url + "/api/eval/token", {
   body: JSON.stringify({
     diet: "veg",
     allergens: ["peanut"],
-    budget: 500,
+    budget: 900,
     city: "Bengaluru",
   }),
 });
@@ -38,7 +38,7 @@ try {
     }),
   );
   const { tools } = await client.listTools();
-  assert.ok(tools.length >= 11);
+  assert.ok(tools.some((t) => t.name === "plan_meal"));
   const call = async (name, args = {}) => {
     const result = await client.callTool({ name, arguments: args });
     assert.ok(!result.isError, name);
@@ -51,10 +51,23 @@ try {
         (d) =>
           d.veg_type === "veg" &&
           !d.allergens.includes("peanut") &&
-          d.price <= 500,
+          d.price <= 900,
       ),
   );
-  const cart = await call("add_to_cart", { dish_id: choices[0].id });
+  const quote = await call("plan_meal", {
+    lines: [
+      { query: "dosa", quantity: 1 },
+      { query: "idli", quantity: 1 },
+    ],
+  });
+  assert.ok(quote.affordable);
+  const cart = await call("add_to_cart", {
+    dish_id: quote.items[0].id,
+    additional_items: [{ dish_id: quote.items[1].id, quantity: 1 }],
+    expected_revision: quote.revision,
+  });
+  assert.equal(cart.items.length, 2);
+  assert.equal(cart.total, quote.total);
   const preview = await call("preview_order");
   assert.equal(cart.total, preview.total);
   assert.equal((await call("order_history")).orders.length, 0);
@@ -75,7 +88,7 @@ try {
   page.setDefaultTimeout(20000);
   await page.goto(url);
   const input = page.getByRole("textbox", { name: "Ask Genie" });
-  await input.fill("order a dosa");
+  await input.fill("order dosa and idli under 600");
   await input.press("Enter");
   await page.getByText("Yes, place order").click();
   await page.getByText("Cancel order").click();

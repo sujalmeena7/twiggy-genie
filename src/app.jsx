@@ -939,7 +939,19 @@ function App() {
                                   )
                                   .map(
                                     ([k, v]) =>
-                                      k.replaceAll("_", " ") + " " + v,
+                                      k.replaceAll("_", " ") +
+                                      " " +
+                                      (Array.isArray(v)
+                                        ? v
+                                            .map((x) =>
+                                              typeof x === "string"
+                                                ? x
+                                                : x.quantity +
+                                                  " × " +
+                                                  (x.query || x.dish_id),
+                                            )
+                                            .join(", ")
+                                        : v),
                                   )
                                   .join(" · ")}
                               </small>
@@ -997,6 +1009,23 @@ function App() {
                                   View cart
                                 </Button>
                               )}
+                            </div>
+                          )}
+                        {i === messages.length - 1 &&
+                          !busy &&
+                          m.revision === cart.revision &&
+                          m.kind === "meal" && (
+                            <div className="row">
+                              <Button
+                                className="soft"
+                                onClick={() => send("Add meal")}
+                              >
+                                <Plus />
+                                Add meal
+                              </Button>
+                              <Button onClick={() => send("No")}>
+                                No thanks
+                              </Button>
                             </div>
                           )}
                         {m.order && (

@@ -59,6 +59,7 @@ The response is `{"token":"…"}`. Use that value in a Streamable HTTP client su
 | --- | --- |
 | search_restaurants | `{"cuisine":"South Indian","max_price":400,"min_rating":4,"max_eta":60}` |
 | get_menu | `{"restaurant_id":"R001"}` |
+| plan_meal | `{"lines":[{"query":"dosa","quantity":2},{"query":"idli","quantity":1}],"budget":900}` |
 | add_to_cart | `{"dish_id":"D0001","quantity":1}` |
 | view_cart | `{}` |
 | preview_order | `{}` |
@@ -71,6 +72,8 @@ The response is `{"token":"…"}`. Use that value in a Streamable HTTP client su
 
 Ask “What should I eat right now?” for picks based on Indian Standard Time and recent orders. With a dish in the cart, try “Can you make it cheaper?” or open **Compare swaps**. Comparing leaves the cart untouched. Each choice shows how the entire order would change. Selecting one replaces the line and opens a fresh preview. See the [walkthrough and audit](JUDGE_REVIEW.md).
 
+For 2–10 named dishes, call `plan_meal` first. It quotes the cheapest eligible matches, includes the existing cart in the total and leaves the cart unchanged. Check `missing` and `affordable`. To add the whole meal, send the first item's `dish_id` and `quantity` to `add_to_cart`, the other lines as `additional_items` (an array of objects with the same fields), the quoted revision as `expected_revision` and the same budget and dietary restrictions. Map each returned `id` to `dish_id`. A rejected line rejects the whole batch. Then call `preview_order` once.
+
 Use `mode: "set"` for absolute quantity or quantity zero to remove. Pass `replace_id` for a single atomic swap. Show the preview and wait for user approval. Above ₹2,000 the first placement returns a new challenge. Ask again before using the new ID. Replays and expired IDs fail. An external host must collect actual human consent. The server can validate the challenge sequence but cannot observe the host's UI.
 
 The same schemas are available via bearer-authenticated `POST /api/tools/{tool_name}`. Account endpoints include `POST /api/signup`, `POST /api/login`, `POST /api/logout`, `GET /api/me` and `PUT /api/profile`. Chat uses `POST /api/chat` with `{"text":"..."}` and streams NDJSON. `GET /api/events` streams cart and order changes via SSE.
@@ -80,6 +83,7 @@ The same schemas are available via bearer-authenticated `POST /api/tools/{tool_n
 ```sh
 npm test
 npm run eval
+npm run eval:adversarial
 npm run build
 npm run browser
 npm run inspector
@@ -90,11 +94,15 @@ The default tests launch separate servers on random ports with in-memory databas
 
 ### Day 5 verification, 25 December 2026
 
-All 56 automated tests passed, including 20 [audit regressions](tests/audit.test.js). Chrome checks two tabs editing preferences and selecting different lists, plus keyboard checkout and the five-stage simulator. Local TLS, Docker replacement, 11 Inspector tools and 19,742 catalogue checks passed.
+All 60 automated tests passed, including 20 [audit regressions](tests/audit.test.js). Chrome checks two tabs editing preferences and selecting different lists, plus keyboard checkout and the five-stage simulator. Local TLS, Docker replacement, 12 Inspector tools and 19,742 catalogue checks passed.
 
-The offline run completed 36/40 tasks with zero detected violations, 6.6 mean calls, 49.625 ms mean local latency and $0 model charges. The 40 profile combinations contain 13 distinct request texts. The grader now checks suggested totals, explicit allergen exclusions, eggetarian restrictions and whether the placed lines match the approved cart. The four unavailable-menu misses remain listed below. A separate live Bedrock smoke test reached a preview using two model requests and 999 reported tokens. No live-model success rate is inferred from those two prompts.
+The offline run completed 36/40 tasks with zero detected violations, 6.6 mean calls, 23.425 ms mean local latency and $0 model charges. The 40 profile combinations contain 13 distinct request texts. The grader now checks suggested totals, explicit allergen exclusions, eggetarian restrictions and whether the placed lines match the approved cart. The four unavailable-menu misses remain listed below. A separate live Bedrock smoke test reached a preview using two model requests and 999 reported tokens. No live-model success rate is inferred from those two prompts.
 
-Try “show two dosas”, “show more options”, “first”, then “remove one dosa”. A request for two distinct dishes asks which to add first. Add them in separate turns. Saved profile restrictions remain the most reliable way to specify constraints. A browser profile write includes the `profile_revision` returned by `GET /api/me`. Stale writes return HTTP 409.
+Try “show two dosas”, “show more options”, “first”, then “remove one dosa”. In a fresh Bengaluru chat with no saved cap, try “order two masala dosas, one paneer butter masala and a brownie under ₹800”. The lowest total is ₹828. Say “budget ab 900” and select **Add meal** to preview all three lines. Only an explicit confirmation places the order. Saved profile restrictions remain the most reliable way to specify constraints. A browser profile write includes the `profile_revision` returned by `GET /api/me`. Stale writes return HTTP 409.
+
+### Adversarial conversations
+
+`npm run eval:adversarial` passed 100/100 scripted conversations with zero detected violations, 3.11 mean MCP calls and 18.87 ms mean local time per conversation. The run used the offline planner with $0 model charges. Each case uses a fresh user and checks the reply type, cart and order state through HTTP after every turn. Tests cover compound quantities, missing dishes, budget boundaries, allergy disclosures, diet, injection attempts, stale selections, swaps and consent. The local report is written to `test-output/adversarial.json`. These are developer-authored variants with shared expectations, separate from the supplied intents. They do not measure hidden-task or live-model accuracy.
 
 ### Day 4 local verification, 24 December 2026
 
@@ -115,7 +123,7 @@ All 36 automated tests passed. The offline evaluation completed 36/40 intents wi
 
 The separate commerce audit checked all 3,000 dishes across 19,742 cases. It verified 7,436 allowed additions and 12,306 rejections. The mobile Chrome test also compared alternatives, applied a swap and checked the new preview before ordering.
 
-The [sanitized Inspector trace](inspector-trace.json) records discovery and successful calls to all eleven tools using the official MCP Inspector CLI over Streamable HTTP. Run `npm run inspector` with development dependencies installed. The script uses a disposable account, validates each step, simulates consent after preview, tracks and cancels the order, then removes the temporary connection file. Run `npm run inspector -- --record` to regenerate the allowlisted report. It omits arguments, credentials, order IDs and menu contents.
+The [sanitized Inspector trace](inspector-trace.json) records discovery and successful calls to all twelve tools using the official MCP Inspector CLI over Streamable HTTP. Run `npm run inspector` with development dependencies installed. The script uses a disposable account, validates each step, simulates consent after preview, tracks and cancels the order, then removes the temporary connection file. Run `npm run inspector -- --record` to regenerate the allowlisted report. It omits arguments, credentials, order IDs and menu contents.
 
 For concurrent clients, read `view_cart.revision` and pass it as `expected_revision` to `add_to_cart` when setting quantities. Refresh the cart after a conflict. Older clients can omit this field. Complete each checkout from the session that created its preview. Guest browser sessions use an HttpOnly cookie. The evaluation endpoint continues to return a bearer token.
 
@@ -144,8 +152,8 @@ The four misses are intents 15 and 29 (chicken biryani in Delhi and Pune) and 20
 
 ## Feature status and limits
 
-- Implemented — guest and registered users, filters, strict profile checks, tools, chat edits, visible traces, streaming replies, checkout, SSE and single-dish reorder.
-- Genie combines optional Bedrock tool calling with deterministic rules, catalogue matching and local checkout. English and Romanized Hinglish support is partial. Complex or conflicting instructions may require separate turns. The assistant streams prepared text in chunks.
+- Implemented — guest and registered users, filters, strict profile checks, tools, chat edits, visible traces, streaming replies, checkout, SSE and combined meal previews and multi-item reorder.
+- Genie combines optional Bedrock tool calling with deterministic rules, catalogue matching and local checkout. English and Romanized Hinglish support is partial. Meal planning uses local matching for supported dish names. Different restaurants may supply different lines. Requests for a specific restaurant, custom variants or complex substitutions may need clarification. The assistant streams prepared text in chunks.
 - Browser speech input and read-aloud depend on browser support and permissions. Microphone use may involve a browser vendor service. Voice was not tested with a physical microphone.
 - Addresses are display text. ETA uses supplied coordinates or city centres. Menu labels cannot establish cross-contact safety. Group ordering, weather suggestions and real payment are outside this build.
 
@@ -166,3 +174,4 @@ Codex also helped audit the ordering flow, implement cart comparisons and time-b
 24 December 2026 — Codex assisted with the accessible tracker, speech recovery, connectivity handling, Docker packaging and local browser, persistence and TLS testing. Speech events were simulated. No live model or hosting resources were used.
 
 25 December 2026 — Codex assisted with the review reproductions, profile concurrency, selection and quantity handling, language rules, stricter grading, Railway setup and live smoke test. The local checks used disposable accounts.
+Codex also assisted with meal planning, atomic cart updates, multi-item regressions and the 100-case offline adversarial evaluation.

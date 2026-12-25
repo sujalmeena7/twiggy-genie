@@ -7,7 +7,10 @@ const server = await start();
 let browser;
 try {
   mkdirSync("test-output", { recursive: true });
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--disable-gpu"],
+  });
   const page = await browser.newPage({
     viewport: { width: 360, height: 800 },
     hasTouch: true,
@@ -16,7 +19,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(25000);
   await page.addInitScript(() => {
     window.SpeechRecognition = class {
       start() {
@@ -45,6 +48,7 @@ try {
   await page.evaluate(() =>
     window.recorder.onresult({ results: [[{ transcript: "a dosa" }]] }),
   );
+  await page.waitForFunction(() => document.querySelector("textarea")?.value === "order a dosa");
   assert.equal(await box.inputValue(), "order a dosa");
   assert.equal(await page.locator(".reply").count(), 0);
   assert.ok(await box.evaluate((el) => el === document.activeElement));

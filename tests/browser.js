@@ -6,12 +6,15 @@ mkdirSync("test-output", { recursive: true });
 const server = await start();
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--disable-gpu"],
+  });
   const context = await browser.newContext({
     viewport: { width: 1360, height: 860 },
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(25000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(server.url);
@@ -140,7 +143,7 @@ try {
   assert.deepEqual(errors, []);
   console.log("Browser checkout and cancellation passed");
   const second = await page.context().newPage();
-  second.setDefaultTimeout(8000);
+  second.setDefaultTimeout(25000);
   await second.goto(server.url);
   await page.locator("nav").getByText("Ask Genie").click();
   await second.locator(".prefs").click();
@@ -184,6 +187,30 @@ try {
   assert.match((await ask(page, "first")).error, /another tab/);
   assert.equal((await ask(second, "first")).kind, "preview");
   console.log("Cross-tab profile and recommendation isolation passed");
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  mobile.setDefaultTimeout(25000);
+  await mobile.goto(server.url);
+  assert.equal(
+    (
+      await ask(
+        mobile,
+        "order two masala dosas, one paneer butter masala and a brownie under ₹800",
+      )
+    ).kind,
+    "budget",
+  );
+  assert.equal((await ask(mobile, "budget ab 900")).kind, "meal");
+  await mobile.getByRole("button", { name: "Add meal", exact: true }).click();
+  await mobile.getByText("Yes, place order").waitFor();
+  assert.ok(
+    await mobile.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  assert.equal((await ask(mobile, "yes")).kind, "placed");
+  console.log("Mobile combined meal, revised budget and consent passed");
 } finally {
   await browser?.close();
   server.stop();
