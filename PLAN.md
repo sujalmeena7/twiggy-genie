@@ -1,6 +1,6 @@
 # Five days of delivery
 
-Make one meaningful, tested commit on each date. Push after verifying the staged files and running the relevant checks.
+Five dated milestones were committed and pushed after local verification.
 
 | Date in December 2026 | Work | Acceptance check |
 | --- | --- | --- |

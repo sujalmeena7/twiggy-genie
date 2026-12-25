@@ -2,7 +2,17 @@
 
 Food ordering over MCP for six Indian cities. Ask for a meal in chat, browse matching restaurants, edit a live cart and explicitly approve a simulated order. React, Node 24, SQLite and the official TypeScript MCP SDK.
 
-[Architecture](ARCHITECTURE.md) · [Five-day delivery plan](PLAN.md)
+**[Open Twiggy Genie](https://twiggy-genie-production-b0e9ea48.up.railway.app)** · [Walkthrough](JUDGE_REVIEW.md) · [Architecture](ARCHITECTURE.md) · [Delivery plan](PLAN.md)
+
+## Public demo
+
+Open the app in a private window for an isolated guest account. Orders and delivery are simulated. Use sample details. The public instance uses the deterministic planner and authenticated MCP tools. Bedrock is optional locally and disabled on the public server.
+
+- Streamable HTTP endpoint `https://twiggy-genie-production-b0e9ea48.up.railway.app/mcp`
+- Create a test profile with `POST https://twiggy-genie-production-b0e9ea48.up.railway.app/api/eval/token` and the JSON shown below. Use its token as a bearer credential.
+- [Readiness check](https://twiggy-genie-production-b0e9ea48.up.railway.app/healthz)
+
+On 25 December the [deployed revision](https://github.com/sujalmeena7/twiggy-genie/commit/fbec44bc38902b3f9512e27b2c0963e8f81439ac) passed the [public smoke test](tests/remote.js) in a clean Chrome session and an independent MCP SDK client. Both placed and cancelled a simulated order. Railway is pinned to this build on a trial workspace. Recheck availability before judging.
 
 ## Run locally
 
@@ -134,7 +144,7 @@ The four misses are intents 15 and 29 (chicken biryani in Delhi and Pune) and 20
 
 ## Feature status and limits
 
-- Implemented locally — guest and registered users, filters, strict profile checks, tools, chat edits, visible traces, streaming replies, checkout, SSE and single-dish reorder.
+- Implemented — guest and registered users, filters, strict profile checks, tools, chat edits, visible traces, streaming replies, checkout, SSE and single-dish reorder.
 - Genie combines optional Bedrock tool calling with deterministic rules, catalogue matching and local checkout. English and Romanized Hinglish support is partial. Complex or conflicting instructions may require separate turns. The assistant streams prepared text in chunks.
 - Browser speech input and read-aloud depend on browser support and permissions. Microphone use may involve a browser vendor service. Voice was not tested with a physical microphone.
 - Addresses are display text. ETA uses supplied coordinates or city centres. Menu labels cannot establish cross-contact safety. Group ordering, weather suggestions and real payment are outside this build.
