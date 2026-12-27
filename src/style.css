@@ -358,12 +358,14 @@ p {
     0 0 0 4px var(--pale),
     var(--shadow);
 }
-textarea {
+.composer textarea {
   width: 100%;
   resize: none;
-  outline: none;
   font-size: 17px;
   line-height: 1.5;
+}
+.composer textarea:focus-visible {
+  outline: none;
 }
 ::placeholder {
   color: oklch(0.51 0.018 146);
@@ -1191,7 +1193,7 @@ dialog .error {
     padding: 14px;
     border-radius: 19px;
   }
-  textarea {
+  .composer textarea {
     font-size: 16px;
   }
   .composer .row {

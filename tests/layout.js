@@ -12,6 +12,7 @@ try {
     args: ["--disable-gpu"],
   });
   for (const [width, height] of [
+    [680, 686],
     [320, 640],
     [768, 900],
     [1366, 820],
@@ -64,6 +65,27 @@ try {
     const input = page.getByRole("textbox", { name: "Ask Genie" });
     await input.waitFor();
     await check("home");
+    await input.click();
+    assert.equal(
+      await input.evaluate((el) => getComputedStyle(el).outlineStyle),
+      "none",
+    );
+    assert.ok(
+      await input.evaluate((el) =>
+        el.closest(".composer").matches(":focus-within"),
+      ),
+    );
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(
+      await input.evaluate(
+        (el) =>
+          document.activeElement === el &&
+          getComputedStyle(el).outlineStyle === "none",
+      ),
+    );
+    if (width === 680)
+      await page.screenshot({ path: "test-output/focused.png" });
     await page.locator(".prefs").click();
     await page.locator("dialog").waitFor();
     await check("prefs");
