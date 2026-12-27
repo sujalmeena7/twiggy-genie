@@ -14,6 +14,7 @@
     "eval": "node eval.js",
     "eval:adversarial": "node tests/adversarial.js",
     "seed": "node seed.js",
+    "layout": "node tests/layout.js",
     "browser": "node tests/browser.js",
     "journey": "node tests/journey.js",
     "persistence": "node tests/persistence.js",

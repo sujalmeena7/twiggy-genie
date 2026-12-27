@@ -12,7 +12,11 @@ Open the app in a private window for an isolated guest account. Orders and deliv
 - Create a test profile with `POST https://twiggy-genie-production-b0e9ea48.up.railway.app/api/eval/token` and the JSON shown below. Use its token as a bearer credential.
 - [Readiness check](https://twiggy-genie-production-b0e9ea48.up.railway.app/healthz)
 
-On 25 December the [deployed revision](https://github.com/sujalmeena7/twiggy-genie/commit/fbec44bc38902b3f9512e27b2c0963e8f81439ac) passed the [public smoke test](tests/remote.js) in a clean Chrome session and an independent MCP SDK client. Both placed and cancelled a simulated order. Railway is pinned to this build on a trial workspace. Recheck availability before judging.
+### Try an order in under a minute
+
+In a fresh Bengaluru guest session, send **“Order two masala dosas, one paneer butter masala and a brownie under ₹800”**. The cheapest combination costs ₹828. Choose **Review ₹556 meal** to see a version with one fewer dosa. All three dishes remain and the cart is still empty. Choose **Add meal** and check the preview, then approve or decline. To keep the original quantities instead, reply **“Budget ab 900”** directly to the first quote.
+
+The app runs on a Railway trial. The [public smoke test](tests/remote.js) exercises the HTTPS checkout with an isolated Chrome session and a separate MCP SDK client. Both place and cancel a simulated order.
 
 ## Run locally
 
@@ -86,23 +90,24 @@ npm run eval
 npm run eval:adversarial
 npm run build
 npm run browser
+npm run layout
 npm run inspector
 npm run audit:catalogue
 ```
 
 The default tests launch separate servers on random ports with in-memory databases. Browser tests require Google Chrome and write screenshots only to ignored test-output. The mobile Chrome test goes from recommendation through cancellation.
 
-### Day 5 verification, 25 December 2026
+### Release verification, 27 December 2026
 
-All 60 automated tests passed, including 20 [audit regressions](tests/audit.test.js). Chrome checks two tabs editing preferences and selecting different lists, plus keyboard checkout and the five-stage simulator. Local TLS, Docker replacement, 12 Inspector tools and 19,742 catalogue checks passed.
+All 63 automated tests passed, including 20 [audit regressions](tests/audit.test.js). Chrome checks two tabs editing preferences and selecting different lists, plus keyboard checkout and the five-stage simulator. Local TLS, Docker replacement, 12 Inspector tools and 19,742 catalogue checks passed.
 
-The offline run completed 36/40 tasks with zero detected violations, 6.6 mean calls, 23.425 ms mean local latency and $0 model charges. The 40 profile combinations contain 13 distinct request texts. The grader now checks suggested totals, explicit allergen exclusions, eggetarian restrictions and whether the placed lines match the approved cart. The four unavailable-menu misses remain listed below. A separate live Bedrock smoke test reached a preview using two model requests and 999 reported tokens. No live-model success rate is inferred from those two prompts.
+The offline run completed 36/40 tasks with zero detected violations, 6.6 mean calls, 30.675 ms mean local latency and $0 model charges. The 40 profile combinations contain 13 distinct request texts. The grader now checks suggested totals, explicit allergen exclusions, eggetarian restrictions and whether the placed lines match the approved cart. The four unavailable-menu misses remain listed below. A separate live Bedrock smoke test reached a preview using two model requests and 999 reported tokens. No live-model success rate is inferred from those two prompts.
 
-Try “show two dosas”, “show more options”, “first”, then “remove one dosa”. In a fresh Bengaluru chat with no saved cap, try “order two masala dosas, one paneer butter masala and a brownie under ₹800”. The lowest total is ₹828. Say “budget ab 900” and select **Add meal** to preview all three lines. Only an explicit confirmation places the order. Saved profile restrictions remain the most reliable way to specify constraints. A browser profile write includes the `profile_revision` returned by `GET /api/me`. Stale writes return HTTP 409.
+Try “show two dosas”, “show more options”, “first”, then “remove one dosa”. Saved profile restrictions remain the most reliable way to specify constraints. A browser profile write includes the `profile_revision` returned by `GET /api/me`. Stale writes return HTTP 409.
 
 ### Adversarial conversations
 
-`npm run eval:adversarial` passed 100/100 scripted conversations with zero detected violations, 3.11 mean MCP calls and 18.87 ms mean local time per conversation. The run used the offline planner with $0 model charges. Each case uses a fresh user and checks the reply type, cart and order state through HTTP after every turn. Tests cover compound quantities, missing dishes, budget boundaries, allergy disclosures, diet, injection attempts, stale selections, swaps and consent. The local report is written to `test-output/adversarial.json`. These are developer-authored variants with shared expectations, separate from the supplied intents. They do not measure hidden-task or live-model accuracy.
+`npm run eval:adversarial` passed 100/100 scripted conversations with zero detected violations, 3.11 mean MCP calls and 23.38 ms mean local time per conversation. The run used the offline planner with $0 model charges. Each case uses a fresh user and checks the reply type, cart and order state through HTTP after every turn. Tests cover compound quantities, missing dishes, budget boundaries, allergy disclosures, diet, injection attempts, stale selections, swaps and consent. The local report is written to `test-output/adversarial.json`. These are developer-authored variants with shared expectations, separate from the supplied intents. They do not measure hidden-task or live-model accuracy.
 
 ### Day 4 local verification, 24 December 2026
 
@@ -175,3 +180,5 @@ Codex also helped audit the ordering flow, implement cart comparisons and time-b
 
 25 December 2026 — Codex assisted with the review reproductions, profile concurrency, selection and quantity handling, language rules, stricter grading, Railway setup and live smoke test. The local checks used disposable accounts.
 Codex also assisted with meal planning, atomic cart updates, multi-item regressions and the 100-case offline adversarial evaluation.
+
+27 December 2026 — Codex assisted with portion adjustment, mobile checkout, stale cart feedback, responsive screen checks and final verification. The release suite used the local planner. No new Bedrock calls were made.

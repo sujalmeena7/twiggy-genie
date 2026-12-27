@@ -83,13 +83,20 @@ try {
     tools.length,
     "tools",
   );
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--disable-gpu"],
+  });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(20000);
   await page.goto(url);
   const input = page.getByRole("textbox", { name: "Ask Genie" });
-  await input.fill("order dosa and idli under 600");
+  await input.fill(
+    "order two masala dosas, one paneer butter masala and a brownie under 800",
+  );
   await input.press("Enter");
+  await page.getByRole("button", { name: "Review ₹556 meal" }).click();
+  await page.getByRole("button", { name: "Add meal", exact: true }).click();
   await page.getByText("Yes, place order").click();
   await page.getByText("Cancel order").click();
   await page.getByText("CANCELLED", { exact: true }).waitFor();

@@ -531,7 +531,13 @@ function App() {
       await tool("cancel_order", { order_id: id });
       await load();
     });
-  const dish = (d, rank = null, servings = 1, cartIndex = null) => {
+  const dish = (
+    d,
+    rank = null,
+    servings = 1,
+    cartIndex = null,
+    historical = false,
+  ) => {
     const n = cart.items.find((x) => x.id === d.id)?.quantity || 0;
     return (
       <motion.article
@@ -598,23 +604,35 @@ function App() {
               </div>
             )}
         </div>
-        {n ? (
+        {historical ? null : n ? (
           <motion.div
             className="counter"
             initial={{ opacity: 0, scale: 0.86 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={glide}
           >
-            <Button aria-label="Remove one" onClick={() => change(d, n - 1)}>
+            <Button
+              disabled={busy}
+              aria-label="Remove one"
+              onClick={() => change(d, n - 1)}
+            >
               <Minus />
             </Button>
             <RollingNumber value={n} />
-            <Button aria-label="Add one" onClick={() => change(d, n + 1)}>
+            <Button
+              disabled={busy}
+              aria-label="Add one"
+              onClick={() => change(d, n + 1)}
+            >
               <Plus />
             </Button>
           </motion.div>
         ) : (
-          <Button className="soft" onClick={() => change(d, servings)}>
+          <Button
+            disabled={busy}
+            className="soft"
+            onClick={() => change(d, servings)}
+          >
             Add {servings > 1 ? servings : ""} <Plus />
           </Button>
         )}
@@ -775,7 +793,7 @@ function App() {
           </Button>
           <Button
             className="bag"
-            aria-label={"Cart, " + count + " items"}
+            aria-label={"Cart, " + count + (count === 1 ? " item" : " items")}
             onClick={() => open("Cart")}
           >
             <motion.span
@@ -970,15 +988,30 @@ function App() {
                             send={send}
                           />
                         )}
-                        {m.checks && <ReviewChecks data={m.checks} />}
+                        {m.checks && m.revision === cart.revision && (
+                          <ReviewChecks data={m.checks} />
+                        )}
                         {i === messages.length - 1 &&
                           !busy &&
                           m.revision !== undefined &&
                           m.revision !== cart.revision && (
-                            <small>
-                              Your cart has changed. Review it again before
-                              ordering.
-                            </small>
+                            <div className="row" role="status">
+                              <small>
+                                {count
+                                  ? "Your cart has changed."
+                                  : "Your cart is now empty."}
+                              </small>
+                              {!!count && (
+                                <Button
+                                  className="soft"
+                                  onClick={() =>
+                                    send("Review my cart", cart.revision)
+                                  }
+                                >
+                                  Review updated cart
+                                </Button>
+                              )}
+                            </div>
                           )}
                         {!!m.reasons?.length && (
                           <div className="reasons">
@@ -990,7 +1023,28 @@ function App() {
                             ))}
                           </div>
                         )}
-                        {m.options?.map((d, j) => dish(d, j, m.servings))}
+                        {i === messages.length - 1 &&
+                          !busy &&
+                          m.revision === cart.revision &&
+                          m.fitTotal != null && (
+                            <div className="row">
+                              <Button
+                                className="soft"
+                                onClick={() => send("Fit my budget")}
+                              >
+                                Review ₹{m.fitTotal} meal
+                              </Button>
+                            </div>
+                          )}
+                        {m.options?.map((d, j) =>
+                          dish(
+                            d,
+                            j,
+                            m.servings,
+                            null,
+                            i !== messages.length - 1,
+                          ),
+                        )}
                         {i === messages.length - 1 &&
                           !busy &&
                           m.kind === "budget" &&

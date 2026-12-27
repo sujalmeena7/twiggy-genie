@@ -30,6 +30,8 @@ flowchart LR
 
 The chat parser separates dish names and quantities before the optional model step. A read-only `plan_meal` request filters open menus by city, profile, active restrictions and line preferences. The simulator has additive prices, no per-restaurant fees and no same-restaurant requirement. Choosing the cheapest eligible match for each line therefore minimizes the combined price. ETA is the slowest line, assuming parallel preparation and delivery. A missing match returns no partial selection. Over-budget quotes can be reconsidered in the next turn without adding anything.
 
+If a quote exceeds the cap, the assistant removes the highest-priced extra portions first, down to one per requested line. Each step maximizes the savings for that number of removed portions. This minimizes portions lost under the additive price model. The existing cart is never reduced. If even one of each cannot fit, no adjustment is offered. Choosing the suggestion runs a fresh quote before the separate Add meal action.
+
 The quote carries the current cart revision. One `add_to_cart` call applies all additions to a copy, merges identical IDs, checks the combined quantities, revalidates the full cart and commits one revision. Reordering uses the same operation. A quote grants no checkout authority. Even after adding a meal the user must approve a fresh preview.
 
 ## Planner boundary

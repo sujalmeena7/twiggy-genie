@@ -10,4 +10,4 @@ Five dated milestones were committed and pushed after local verification.
 | 24 Thu | Implemented live tracking, keyboard navigation, voice recovery and local deployment checks. Public host selection deferred | Passed isolated Chrome signup, local TLS, bearer MCP, offline recovery, five live stages and persistence across both Node restart and Docker replacement |
 | 25 Fri | Fixed the audit cases and added language, profile and cross-tab regressions. Prepared Railway deployment | 56 tests passed. Offline 36/40. Live Bedrock smoke test passed. Verify the public origin separately |
 
-Reserve 26–27 December for a final remote smoke test, walkthrough practice and submission. Be ready to explain how confirmation rotation prevents replay, why unavailable meals count as misses and how storage would change for multiple replicas.
+The 27 December release adds budget adjustments and a five-width Chrome layout check. Be ready to explain how confirmation rotation prevents replay, why unavailable meals count as misses and how storage would change for multiple replicas.

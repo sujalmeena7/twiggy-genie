@@ -83,3 +83,37 @@ test("reordering a meal recreates both lines and waits for new consent", async (
   assert.equal((await tool("view_cart")).items.length, 2);
   assert.equal((await tool("order_history")).orders.length, 1);
 });
+test("budget fit keeps every dish and requires separate review, addition and approval", async () => {
+  const { ask, tool } = await session({ budget: 800 });
+  const r = await ask(
+    "order two masala dosas, one paneer butter masala and a brownie",
+  );
+  assert.equal(r.fitTotal, 556);
+  assert.equal((await ask("fit my budget")).kind, "meal");
+  assert.equal((await tool("view_cart")).total, 0);
+  assert.equal((await ask("add meal")).kind, "preview");
+  const cart = await tool("view_cart");
+  assert.equal(cart.total, 556);
+  assert.equal(cart.items.length, 3);
+  assert.ok(cart.items.every((d) => d.quantity === 1));
+  assert.equal((await tool("order_history")).orders.length, 0);
+  assert.equal((await ask("yes")).kind, "placed");
+});
+test("budget fit never drops dishes or revives a superseded proposal", async () => {
+  const { ask, tool } = await session();
+  assert.equal((await ask("order two dosas and idli under 600")).fitTotal, 544);
+  assert.equal((await ask("budget ab 400")).fitTotal, undefined);
+  assert.equal((await ask("fit my budget")).kind, "clarify");
+  assert.equal((await tool("view_cart")).total, 0);
+});
+test("budget fit preserves existing cart and handles several quantity cuts", async () => {
+  const { ask, tool } = await session();
+  await ask("order dosa");
+  const original = await tool("view_cart");
+  const r = await ask("add three dosas and three idlis under 850");
+  assert.equal(r.fitTotal, 816);
+  assert.equal((await ask("fit my budget")).kind, "meal");
+  assert.deepEqual(await tool("view_cart"), original);
+  assert.equal((await ask("yes")).kind, "clarify");
+  assert.equal((await tool("order_history")).orders.length, 0);
+});

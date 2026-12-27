@@ -123,3 +123,23 @@ export function parseMeal(text, names) {
       ),
   };
 }
+
+// Removing the most expensive extras first minimizes portions lost.
+// Never touch the existing cart or remove the last serving of a line.
+export function fitPortions(lines, quote, cap) {
+  let total = quote.total;
+  const revised = lines.map((line) => ({ ...line }));
+  const extras = quote.items
+    .map((item, index) => ({ ...item, index }))
+    .filter((d) => d.quantity > 1 && d.price > 0)
+    .sort((a, b) => b.price - a.price);
+  const changes = [];
+  for (const d of extras) {
+    if (total <= cap) break;
+    const cut = Math.min(d.quantity - 1, Math.ceil((total - cap) / d.price));
+    total -= cut * d.price;
+    revised[d.index].quantity -= cut;
+    changes.push(d.name + " from " + d.quantity + " to " + (d.quantity - cut));
+  }
+  if (total <= cap && changes.length) return { lines: revised, total, changes };
+}

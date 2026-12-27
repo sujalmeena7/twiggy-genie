@@ -118,7 +118,7 @@ try {
   await page.getByRole("button", { name: "Add one", exact: true }).click();
   await page.locator('.bag[aria-label="Cart, 2 items"]').waitFor();
   await page.getByRole("button", { name: "Remove one", exact: true }).click();
-  await page.locator('.bag[aria-label="Cart, 1 items"]').waitFor();
+  await page.locator('.bag[aria-label="Cart, 1 item"]').waitFor();
   await page.locator(".bag").click();
   await page.locator("dialog").getByText("Compare swaps").click();
   await page.locator(".swap-choice button").first().waitFor();
@@ -201,6 +201,7 @@ try {
     ).kind,
     "budget",
   );
+  await mobile.getByRole("button", { name: "Review ₹556 meal" }).waitFor();
   assert.equal((await ask(mobile, "budget ab 900")).kind, "meal");
   await mobile.getByRole("button", { name: "Add meal", exact: true }).click();
   await mobile.getByText("Yes, place order").waitFor();

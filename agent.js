@@ -1,4 +1,4 @@
-import { parseMeal } from "./meal.js";
+import { parseMeal, fitPortions } from "./meal.js";
 import { restaurants, allowed } from "./commerce.js";
 import {
   constraints,
@@ -29,7 +29,12 @@ const selection =
   /^(?:(?:use swap|choose|the|use|pick|add) )?(first|second|third|1|2|3)(?: one)?$/;
 export function answersPrompt(input) {
   const t = normalize(input);
-  return approval.test(t) || selection.test(t) || t === "add meal";
+  return (
+    approval.test(t) ||
+    selection.test(t) ||
+    t === "add meal" ||
+    t === "fit my budget"
+  );
 }
 export async function respond(input, u, call, planner = async () => ({})) {
   const t = normalize(input);
@@ -232,12 +237,19 @@ export async function respond(input, u, call, planner = async () => ({})) {
     /^(remove|delete|make (it|that)|change quantity|double it|just one|two kar do|first|second|third|my usual|reorder|same again|isko|ise)\b/.test(
       t,
     );
-  const resume = priorMeal && (budgetEdit || t === "add meal");
+  const fit = t === "fit my budget";
+  if (fit && !priorMeal?.smaller)
+    return ask("Which dishes and budget should I check together?");
+  const resume = priorMeal && (budgetEdit || t === "add meal" || fit);
   if (t === "add meal" && !priorMeal)
     return ask("Which dishes would you like in a fresh meal?");
   if (resume && priorMeal.revision !== cart.revision)
     return ask("Your cart changed. Which dishes should I check again?");
-  const meal = resume ? priorMeal : parseMeal(t, names);
+  const meal = fit
+    ? { ...priorMeal, lines: priorMeal.smaller, browse: true }
+    : resume
+      ? priorMeal
+      : parseMeal(t, names);
   const plan = editing || choose || meal ? {} : await planner(input, m.query);
   if (choose && !m.options?.length)
     return ask("Which dish would you like? Please request a fresh list.");
@@ -389,17 +401,33 @@ export async function respond(input, u, call, planner = async () => ({})) {
       r.eta_minutes +
       " min.";
     if (!r.affordable || budgetEdit || (meal.browse && t !== "add meal")) {
-      m.meal = { ...meal, revision: cart.revision };
-      if (!r.affordable)
+      m.meal = {
+        lines: meal.lines,
+        min_rating: meal.min_rating,
+        browse: meal.browse,
+        revision: cart.revision,
+      };
+      if (!r.affordable) {
+        const smaller = fitPortions(meal.lines, r, max);
+        if (smaller) m.meal.smaller = smaller.lines;
         return answer(
           summary +
             "\nThe lowest total is ₹" +
             (r.total - max) +
             " above your ₹" +
             max +
-            " limit. Nothing added. Would you like fewer portions or a different budget?",
+            " limit. Nothing added." +
+            (smaller
+              ? "\nKeep every dish for ₹" +
+                smaller.total +
+                " by reducing " +
+                smaller.changes.join(" and ") +
+                "."
+              : " Would you like to change the dishes or budget?"),
           "budget",
+          smaller ? { fitTotal: smaller.total } : {},
         );
+      }
       return answer(
         summary + "\nNothing added yet. Add this meal to your cart?",
         "meal",

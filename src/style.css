@@ -237,7 +237,7 @@ nav button:not(.selected):hover,
 .bag {
   position: relative;
   border-left: 1px solid var(--line);
-  padding: 4px 0 4px 22px;
+  padding: 4px 10px 4px 18px;
 }
 .bag svg {
   width: 22px;
@@ -245,7 +245,7 @@ nav button:not(.selected):hover,
 }
 sup {
   position: absolute;
-  right: -9px;
+  right: 0;
   top: -5px;
   background: var(--green);
   color: white;
@@ -572,6 +572,7 @@ h3 > span,
   align-self: flex-start;
 }
 .reply .row {
+  flex-wrap: wrap;
   margin-top: 14px;
   gap: 20px;
   font-size: 14px;
@@ -1015,6 +1016,23 @@ select,
   margin: 12px auto;
   max-width: 95%;
 }
+header + .error {
+  position: fixed;
+  top: 84px;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: min(440px, 94vw);
+  box-shadow: var(--shadow);
+  z-index: 5;
+}
+@media (max-width: 870px) {
+  header + .error { top: 122px; }
+}
+@media (max-height: 710px) {
+  .reply:has(.order) .speak { padding-block: 3px; }
+  .reply .order { padding-block: 7px; }
+  .thread:has(.reply:nth-last-child(3) .order) { row-gap: 16px; }
+}
 dialog .error {
   position: sticky;
   bottom: 0;
@@ -1192,6 +1210,7 @@ dialog .error {
   }
   .bag {
     padding-left: 0;
+    padding-right: 5px;
     border: 0;
   }
   .brand {
